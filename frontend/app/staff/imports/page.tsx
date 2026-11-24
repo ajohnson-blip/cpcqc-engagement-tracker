@@ -10,6 +10,7 @@ import {
   Database,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { PreviewDownload } from '@/components/preview-download';
 import type {
   SparkSyncResult,
   SparkSyncRow,
@@ -925,6 +926,7 @@ function SparkRedcapSync() {
             </span>
           </div>
 
+          <PreviewDownload program="SPARK" result={result} />
           <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat
               label={result.dryRun ? 'Will change' : 'Changed'}
@@ -1249,6 +1251,7 @@ function NestRedcapSync() {
             </span>
           </div>
 
+          <PreviewDownload program="NEST" result={result} />
           <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat
               label={result.dryRun ? 'Will change' : 'Changed'}
@@ -1518,6 +1521,7 @@ function SoarRedcapSync() {
             </span>
           </div>
 
+          <PreviewDownload program="SOAR" result={result} />
           <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Stat
               label={result.dryRun ? 'Will change' : 'Changed'}
@@ -1801,6 +1805,7 @@ function TttRedcapSync() {
             </span>
           </div>
 
+          <PreviewDownload program="TTT" result={result} />
           <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-7">
             <Stat
               label={result.dryRun ? 'Will change' : 'Changed'}
