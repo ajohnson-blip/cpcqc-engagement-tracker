@@ -21,6 +21,7 @@ import publicEnrollmentRouter from '@/modules/enrollment-forms/enrollment-forms.
 import staffEnrollmentRouter from '@/modules/enrollment-forms/enrollment-forms.staff.routes.js';
 import reportsRoutes from '@/modules/reports/reports.routes.js';
 import chaIngestRoutes, { CHA_INGEST_PATH } from '@/modules/redcap/cha-ingest.routes.js';
+import chaFreshnessRoutes, { CHA_FRESHNESS_PATH } from '@/modules/redcap/cha-freshness.routes.js';
 import issueReportsRoutes from '@/modules/issue-reports/issue-reports.routes.js';
 import {
   portalAnnualInterestRouter,
@@ -59,6 +60,8 @@ export function createApp() {
 
   // Server to server: CHA's nightly assessment script delivers here.
   app.use(CHA_INGEST_PATH, chaIngestRoutes);
+  // Server to server: the daily check that CHA's file is arriving.
+  app.use(CHA_FRESHNESS_PATH, chaFreshnessRoutes);
   app.use('/auth', authRoutes);
   app.use('/hospitals', hospitalsRoutes);
   app.use('/tasks', tasksRoutes);

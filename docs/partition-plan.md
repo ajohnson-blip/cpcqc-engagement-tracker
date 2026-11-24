@@ -1,9 +1,9 @@
 # REDCap partition — plan
 
-**Status:** SOAR's phase 1 checkpoint is passed; phase 2 is built and waits on
-the first delivered file. NEST and SPARK are built on both sides and await
-their first live runs — see "Build phases"
-**Date:** 22 October 2026
+**Status:** phases 1–5 have passed their checkpoints and phase 6 is built —
+see "Build phases". CHA runs the script nightly in Microsoft Fabric and
+delivers to the Engagement Tracker Workspace; cutover (phase 7) is next.
+**Date:** 22 October 2026; status updated 24 November 2026
 **Supersedes:** the on-demand assessment service described in contract v1
 
 ---
@@ -221,7 +221,14 @@ the script never running. Alerts go to Luis Montes and Jamie Arroway
 
 **B is built:** every SOAR preview shows when CHA's file was produced and how
 old it is, warns when it is more than 30 hours old, and warns when a newer run
-for that program failed. C is phase 6.
+for that program failed. **C is built** (phase 6): a Render cron job on the
+Engagement Tracker Workspace runs `backend/scripts/cha-freshness-ping.sh` each
+morning, which asks the backend (`POST /integrations/cha/freshness-check`) to
+check the newest file. The backend emails `CHA_ALERT_TO` when the file is more
+than 30 hours old, a program's run in it failed, or a program is missing from
+it, and every morning while that lasts. A check that can't warn anyone — the
+backend unreachable, no recipients, the email refused — fails the cron run,
+so it shows in Render.
 
 ---
 
@@ -310,14 +317,24 @@ Each phase ends at a checkpoint before the next starts.
 2. **Tracker receives and uses the file.** Ingest endpoint, storage table,
    strict validation, the SOAR sync reading the newest file on the Engagement
    Tracker Workspace, file age on every preview, the finalization warning.
-   *Built and deployed.* *Checkpoint:* a SOAR preview renders on the
-   Engagement Tracker Workspace from a delivered file — once CHA IT approves
-   delivery.
+   *Built and deployed.* *Checkpoint passed (24 Nov 2026):* CHA IT approved
+   the script, which now runs nightly in CHA's Microsoft Fabric instance
+   (reported as script `0.6.0-fabric`: the same script, renamed for where it
+   runs). Its first delivery (18 Nov) carried all four programs, and previews
+   render on the Engagement Tracker Workspace from the nightly file once its
+   backend has `SYNC_SOURCE=cha`.
 
 3. **SOAR parity.** Compare SOAR previews from My Workspace (direct REDCap)
    and the Engagement Tracker Workspace (CHA file) for the same program year,
    hospital by hospital and month by month. Resolve every disagreement.
-   *Checkpoint:* they agree.
+   *Checkpoint passed (24 Nov 2026):* each card's "Download preview (.csv)"
+   was saved on both workspaces the same morning and compared row by row: all
+   192 SOAR hospital-months (16 hospitals, Jan–Dec) agree on every assessment
+   column — decision, cases, attestations, completeness, missing fields, first
+   entry date, deadline, timeliness. The last entry date is display-only and
+   not in contract v2, so it is blank from CHA's file. Task-status differences
+   all came from the Engagement Tracker Workspace's older copy of the data,
+   not from the file.
 
 4. **NEST, then SPARK**, each through the same parity check.
    *NEST built:* the script assesses NEST (both forms, the event-based month,
@@ -331,6 +348,10 @@ Each phase ends at a checkpoint before the next starts.
    implemented), and the tracker's SPARK sync reads it from the file. SPARK
    assessments carry `fields_required` for percent-complete, and competing
    records as a count. *Checkpoint:* as for NEST.
+   *Checkpoints passed (24 Nov 2026):* Luis's live runs matched his pipeline,
+   and the parity comparison agreed on every assessment column for all 99 NEST
+   hospital-months (9 hospitals, Jan–Nov) and all 44 SPARK hospital-quarters
+   (11 hospitals, Q1–Q4).
 
 5. **TtT**, last — three projects, the logging API, the Dyadic differences.
    *Built:* the script reads the hospital project (its dictionary for the
@@ -343,11 +364,24 @@ Each phase ends at a checkpoint before the next starts.
    others do; no patient-level record reaches the tracker on this path.
    *Checkpoint:* Luis runs TtT against live REDCap and compares it with his
    pipeline — including Denver Health's Dyadic forms — then TtT parity.
+   *Checkpoints passed (24 Nov 2026):* Luis's live run matched, and all 264
+   TtT hospital-months (24 hospitals, Jan–Nov) agreed on every assessment
+   column, including positive screens, patient forms and both linkage checks.
 
-6. **Alerting** — the staleness job and its recipient, once decided.
+6. **Alerting** — the staleness job and its recipients. *Built* (see
+   "Failure handling and alerting"). Setup on the Engagement Tracker
+   Workspace: the backend needs `CHA_CHECK_TOKEN`, `CHA_ALERT_TO` and a
+   working `SENDGRID_API_KEY`; a cron job (branch `partition-redcap`, root
+   `backend`, command `sh scripts/cha-freshness-ping.sh`, daily at 15:00 UTC,
+   8 am Mountain standard time) needs `CHA_CHECK_URL` and the same
+   `CHA_CHECK_TOKEN`. Append `?test=true` to `CHA_CHECK_URL` for one run to
+   get a test email.
 
 7. **Cutover.** The Engagement Tracker Workspace becomes production; My
-   Workspace's REDCap tokens are removed.
+   Workspace's REDCap tokens are removed. Production's data is copied into
+   the Engagement Tracker Workspace's database first — a rehearsal copy now,
+   and a final one after a short pause on edits — so PMs' work and everyone's
+   logins carry over.
 
 ---
 

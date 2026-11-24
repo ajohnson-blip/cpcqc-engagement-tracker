@@ -97,6 +97,31 @@ const EnvSchema = z.object({
    */
   CHA_ASSESSMENT_TOKEN: z.string().optional(),
 
+  /**
+   * The token the daily freshness check presents
+   * (POST /integrations/cha/freshness-check), sent by a Render cron job. A
+   * SECRET, separate from CHA_ASSESSMENT_TOKEN because it is CPCQC's, not
+   * shared with CHA. Unset or shorter than 32 characters and the check is
+   * refused. Generate one as for CHA_ASSESSMENT_TOKEN.
+   */
+  CHA_CHECK_TOKEN: z.string().optional(),
+
+  /**
+   * Who the freshness check emails when CHA's file is late or a program's run
+   * failed: comma-separated addresses (the plan names Luis Montes at CHA and
+   * Jamie Arroway). Empty, or with an address that isn't one, and an alert
+   * fails the check instead of sending — never the backend's start-up.
+   */
+  CHA_ALERT_TO: z
+    .string()
+    .optional()
+    .transform((v) =>
+      (v ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+
   // REDCap (Vanderbilt) integration. The API URL is shared across all CPCQC
   // REDCap projects; each project has its own per-project token. Tokens are
   // SECRETS — set them as Render environment variables, never in code.
