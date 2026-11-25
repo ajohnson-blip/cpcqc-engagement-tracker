@@ -46,6 +46,7 @@ type Common = {
   newOutcome: string | null;
   willChange: boolean;
   overridden: boolean;
+  staffEdit: boolean;
   finalized: boolean;
   note: string;
 };
@@ -58,6 +59,7 @@ function tail<R extends Common>(): Column<R>[] {
     ['New outcome', (r) => r.newOutcome],
     ['Will change', (r) => r.willChange],
     ['Overridden', (r) => r.overridden],
+    ['Kept staff edit', (r) => r.staffEdit],
     ['Finalized', (r) => r.finalized],
     ['Note', (r) => r.note],
   ];

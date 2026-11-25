@@ -111,6 +111,8 @@ export interface SparkSyncRow {
   taskId: string;
   overridden: boolean;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management; the sync keeps it unless overridden. */
+  staffEdit: boolean;
   finalized: boolean;
   finalizedAt: string | null;
   finalizedBy: string | null;
@@ -187,6 +189,8 @@ export interface NestSyncRow {
   taskId: string;
   overridden: boolean;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management; the sync keeps it unless overridden. */
+  staffEdit: boolean;
   finalized: boolean;
   finalizedAt: string | null;
   finalizedBy: string | null;
@@ -254,6 +258,8 @@ export interface SoarSyncRow {
   taskId: string;
   overridden: boolean;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management; the sync keeps it unless overridden. */
+  staffEdit: boolean;
   finalized: boolean;
   finalizedAt: string | null;
   finalizedBy: string | null;
@@ -328,6 +334,8 @@ export interface TttSyncRow {
   taskId: string;
   overridden: boolean;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management; the sync keeps it unless overridden. */
+  staffEdit: boolean;
   finalized: boolean;
   finalizedAt: string | null;
   finalizedBy: string | null;

@@ -36,7 +36,6 @@ import {
 } from './nest-engagement.js';
 import {
   dispositionToTask,
-  isHumanEdit,
   isoDate,
   periodEndIso,
   resolveDeadline,
@@ -45,6 +44,7 @@ import {
   type SyncOverride,
   type SyncDisposition,
 } from './sync-overrides.js';
+import { statusSetByPerson } from './person-decisions.js';
 import { assertSyncEnabled } from './sync-gate.js';
 
 /** A prior PM override recorded in a task's payload, if any. */
@@ -97,6 +97,8 @@ export interface NestSyncRow {
   overridden: boolean;
   /** A prior manual override already stored on this task (preserved by the sync). */
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management, so the sync keeps it unless overridden here. */
+  staffEdit: boolean;
   /** Finalized (locked): the sync leaves it alone; the preview shows it read-only. */
   finalized: boolean;
   finalizedAt: string | null;
@@ -499,7 +501,7 @@ export async function runNestRedcapSync(opts: RunNestSyncOptions): Promise<NestS
       const override = opts.overrides?.get(ti.id);
       const priorOverride = readPriorOverride(ti);
       const finalized = ti.finalizedAt != null;
-      const humanEdited = isHumanEdit(ti.updatedBy);
+      const humanEdited = await statusSetByPerson(ti);
 
       // Precedence: FINALIZED (locked) > NEW override this session > PRIOR manual
       // override > HUMAN task-UI edit (staff curation — preserved) > computed.
@@ -554,6 +556,7 @@ export async function runNestRedcapSync(opts: RunNestSyncOptions): Promise<NestS
         category: decision.category,
         overridden: !!override,
         priorOverride,
+        staffEdit: humanEdited,
         finalized,
         finalizedAt: ti.finalizedAt ? ti.finalizedAt.toISOString() : null,
         finalizedBy: ti.finalizedBy ?? null,

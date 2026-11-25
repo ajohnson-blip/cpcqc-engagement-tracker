@@ -61,7 +61,6 @@ import {
 } from './ttt-dyadic.js';
 import {
   dispositionToTask,
-  isHumanEdit,
   isoDate,
   periodEndIso,
   resolveDeadline,
@@ -69,6 +68,7 @@ import {
   type SyncOverride,
   type SyncDisposition,
 } from './sync-overrides.js';
+import { statusSetByPerson } from './person-decisions.js';
 import { assertSyncEnabled } from './sync-gate.js';
 
 type TaskStatus = 'not_started' | 'current_activities' | 'complete' | 'needs_revision';
@@ -123,6 +123,8 @@ export interface TttSyncRow {
   category: TttSyncCategory;
   overridden: boolean;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  /** A person set the stored status in task management, so the sync keeps it unless overridden here. */
+  staffEdit: boolean;
   finalized: boolean;
   finalizedAt: string | null;
   finalizedBy: string | null;
@@ -517,7 +519,7 @@ export async function runTttRedcapSync(opts: RunTttSyncOptions): Promise<TttSync
       const override = opts.overrides?.get(ti.id);
       const priorOverride = readPriorOverride(ti);
       const finalized = ti.finalizedAt != null;
-      const humanEdited = isHumanEdit(ti.updatedBy);
+      const humanEdited = await statusSetByPerson(ti);
 
       // Precedence: FINALIZED > NEW override this session > PRIOR override >
       // HUMAN task-UI edit > leave-untouched (pending / pre-criteria) > computed.
@@ -567,6 +569,7 @@ export async function runTttRedcapSync(opts: RunTttSyncOptions): Promise<TttSync
         category: decision.category,
         overridden: !!override,
         priorOverride,
+        staffEdit: humanEdited,
         finalized,
         finalizedAt: ti.finalizedAt ? ti.finalizedAt.toISOString() : null,
         finalizedBy: ti.finalizedBy ?? null,
