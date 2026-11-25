@@ -75,6 +75,42 @@ export function isHumanEdit(updatedBy: string | null | undefined): boolean {
   return updatedBy != null && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-/i.test(updatedBy);
 }
 
+/**
+ * The audit actions that set a task's status: a person in task management, the
+ * PM workbook import, and a sync apply. A comment (`task.note`) and a 1:1's
+ * notes (`task.advising_update`) don't set it, though they do record their
+ * author in `updated_by`.
+ */
+export const STATUS_WRITE_ACTIONS = ['task.manage', 'task.import', 'task.redcap_sync'] as const;
+
+/**
+ * Is the task's status a PERSON's decision, which the syncs must keep?
+ *
+ * `updated_by` alone can't say: a comment records its author there too. In
+ * October 2026 a hospital commented "0 primary cs in sept" on St. Elizabeth's
+ * SOAR September task. From then on every sync read that comment as a staff
+ * decision and left the task at Not started, though REDCap held a complete
+ * zero-case attestation, and no re-sync could fix it.
+ *
+ * So it takes both: the last writer is a person, and the last write that SET
+ * the status (`lastStatusWrite`, the newest of STATUS_WRITE_ACTIONS in the
+ * task's audit history, or null when there is none) was a person's, through
+ * task management. A status a person set and someone later commented on stays
+ * theirs.
+ *
+ * A task with no audited status write at all is not a decision: every
+ * task-management save has written `task.manage` since the tracker's first
+ * commit (and in November 2026 no staff-written data-submission task in
+ * production lacked one), so the only way to reach this with a person in
+ * `updated_by` is a comment on a task nobody had decided.
+ */
+export function isPersonDecision(
+  updatedBy: string | null | undefined,
+  lastStatusWrite: string | null,
+): boolean {
+  return isHumanEdit(updatedBy) && lastStatusWrite === 'task.manage';
+}
+
 /** Drizzle `date` columns come back as ISO strings; normalize to YYYY-MM-DD. */
 export function isoDate(d: string | Date): string {
   return d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10);

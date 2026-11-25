@@ -423,12 +423,22 @@ type OverrideRow = {
   taskId: string;
   category: string;
   priorOverride: { disposition: SyncDisposition; comment: string } | null;
+  staffEdit: boolean;
+  currentStatus: string;
+  currentOutcome: string | null;
 };
 
-/** The status a row defaults to: a prior manual override if one exists, else
- *  the freshly-computed value from REDCap. */
+/** The status a row defaults to, which is the one Apply writes if nobody
+ *  touches the row: a prior manual override, else a status a person set in
+ *  task management (the sync keeps both), else the freshly computed value.
+ *
+ *  It once showed the computed value for a staff-kept row too, so a preview
+ *  could read "Counts" while Apply kept "Not started" — St. Elizabeth's SOAR
+ *  September, held by a hospital's comment, looked fixed and never was. */
 function defaultDisposition(row: OverrideRow): SyncDisposition {
-  return row.priorOverride?.disposition ?? categoryToDisposition(row.category);
+  if (row.priorOverride) return row.priorOverride.disposition;
+  if (row.staffEdit) return statusToDisposition(row.currentStatus, row.currentOutcome);
+  return categoryToDisposition(row.category);
 }
 
 /** Build the overrides array to POST: exactly the rows the PM touched this
@@ -471,6 +481,10 @@ function OverrideCells({
   // "Overridden" = the value that will apply differs from what REDCap computed.
   const overridden = disposition !== computedDef;
   const preserved = !!row.priorOverride && !touched;
+  const staffKept = !row.priorOverride && row.staffEdit && !touched;
+  // A kept status already has its reason on the task; ask for one only when
+  // the PM picks something new here.
+  const wantsRationale = overridden && !preserved && !staffKept;
   return (
     <>
       <td className="px-3 py-2">
@@ -498,13 +512,21 @@ function OverrideCells({
             manual · preserved
           </div>
         )}
+        {staffKept && (
+          <div
+            className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-700"
+            title="Someone set this status in task management, so Apply keeps it. Pick a different status here to replace it."
+          >
+            staff edit · kept
+          </div>
+        )}
       </td>
       <td className="px-3 py-2">
         <input
           type="text"
           value={comment}
           disabled={!editable}
-          placeholder={overridden ? 'Rationale (required)' : 'Rationale…'}
+          placeholder={wantsRationale ? 'Rationale (required)' : 'Rationale…'}
           onChange={(e) =>
             setOverrides((o) => ({
               ...o,
@@ -512,7 +534,7 @@ function OverrideCells({
             }))
           }
           className={`w-44 rounded-md border px-2 py-1 text-xs disabled:opacity-70 ${
-            overridden && !comment.trim()
+            wantsRationale && !comment.trim()
               ? 'border-amber-400 bg-amber-50'
               : 'border-cpcqc-purple-dark/20 bg-white'
           }`}
@@ -700,29 +722,70 @@ function needsRevisionIn(rows: Array<{ currentStatus: string }>): number {
   return rows.filter((r) => r.currentStatus === 'needs_revision').length;
 }
 
+type NotStartedRow = {
+  hospitalName: string;
+  currentStatus: string;
+  staffEdit: boolean;
+  priorOverride: unknown;
+};
+
+/**
+ * Not-started hospitals, by why. `kept`: someone chose Not started, in task
+ * management or as an override here, and the sync keeps that, so re-syncing
+ * can't move it. `open`: nothing has set a status, so a sync can.
+ */
+function notStartedIn(rows: ReadonlyArray<NotStartedRow>): { open: string[]; kept: string[] } {
+  const open: string[] = [];
+  const kept: string[] = [];
+  for (const r of rows) {
+    if (r.currentStatus !== 'not_started') continue;
+    (r.staffEdit || r.priorOverride != null ? kept : open).push(r.hospitalName);
+  }
+  return { open, kept };
+}
+
 /**
  * Shown on a locked month the sync never settled. Without it the month simply
  * looked empty: hospitals appeared to have submitted nothing, with no clue on
  * screen that a lock — not the data — was the reason.
+ *
+ * Names the hospitals and splits them by cause. It used to call every one
+ * "never synced" and give one fix, unlock, sync, apply, which can't move a
+ * status someone set by hand: SOAR's September was unlocked, re-synced and
+ * locked again on Nov 23, 2026 with St. Elizabeth still stuck.
  */
-function FrozenNotice({ unresolved, total }: { unresolved: number; total: number }) {
+function FrozenNotice({ rows }: { rows: ReadonlyArray<NotStartedRow> }) {
+  const { open, kept } = notStartedIn(rows);
   return (
     <div className="mt-2 rounded-xl bg-cpcqc-orange-dark/10 px-3 py-2 text-xs text-cpcqc-orange-dark">
       <strong>
-        This month is finalized with {unresolved} of {total} hospitals never synced.
-      </strong>{' '}
-      They are frozen showing “nothing submitted”, and the lock stops the sync correcting them.
-      {/* Spelled out as steps because the prose version was read as
-          "unlock, then finalize again" — the sync in the middle is the only
-          step that actually changes anything, and skipping it re-locks the
-          same frozen month. */}
-      <span className="mt-1 block">
-        To fix: <strong>1.</strong> Unlock month · <strong>2.</strong> Run the sync and click{' '}
-        <strong>Apply</strong> · <strong>3.</strong> Finalize again.
-      </span>
-      <span className="mt-1 block">
-        Unlocking on its own changes nothing — step 2 is what fills these hospitals in.
-      </span>
+        This month is finalized with {open.length + kept.length} of {rows.length} hospitals at Not
+        started.
+      </strong>
+      {open.length > 0 && (
+        <>
+          <span className="mt-1 block">
+            <strong>Never synced: {open.join(', ')}.</strong> Frozen showing “nothing submitted”, and
+            the lock stops the sync correcting {open.length === 1 ? 'it' : 'them'}.
+          </span>
+          {/* Spelled out as steps because the prose version was read as
+              "unlock, then finalize again" — the sync in the middle is the only
+              step that actually changes anything, and skipping it re-locks the
+              same frozen month. */}
+          <span className="mt-1 block">
+            To fix: <strong>1.</strong> Unlock month · <strong>2.</strong> Run the sync and click{' '}
+            <strong>Apply</strong> · <strong>3.</strong> Finalize again. Unlocking on its own changes
+            nothing — step 2 is what fills {open.length === 1 ? 'it' : 'them'} in.
+          </span>
+        </>
+      )}
+      {kept.length > 0 && (
+        <span className="mt-1 block">
+          <strong>Set by staff: {kept.join(', ')}.</strong> Someone chose Not started, so the sync
+          keeps it and re-syncing won’t change it. If that’s wrong, change the hospital’s task
+          directly. There’s no need to unlock the month for that.
+        </span>
+      )}
     </div>
   );
 }
@@ -762,6 +825,7 @@ function FinalizeButton({
   period,
   finalized,
   unresolvedCount = 0,
+  staffKeptCount = 0,
   needsRevisionCount = 0,
   totalCount = 0,
   onDone,
@@ -769,8 +833,10 @@ function FinalizeButton({
   program: 'SPARK' | 'NEST' | 'SOAR' | 'TTT';
   period: string;
   finalized: boolean;
-  /** Tasks nobody has decided yet — not started, never synced. */
+  /** Tasks at Not started, whatever the reason. */
   unresolvedCount?: number;
+  /** Of those, the ones someone set to Not started by hand; a sync keeps them. */
+  staffKeptCount?: number;
   /** Tasks a PM has marked incomplete. Locking keeps them that way. */
   needsRevisionCount?: number;
   totalCount?: number;
@@ -788,13 +854,20 @@ function FinalizeButton({
     let acknowledgeUnresolved = false;
     if (!finalized) {
       if (unresolvedCount > 0) {
+        const neverSynced = unresolvedCount - staffKeptCount;
         const typed = window.prompt(
-          `${unresolvedCount} of ${totalCount} hospitals in ${program} ${period} have never been ` +
-            `synced — the tracker holds no data for them at all.\n\n` +
+          `${unresolvedCount} of ${totalCount} hospitals in ${program} ${period} are at Not started.\n\n` +
             `Finalizing freezes them that way. Those hospitals will keep seeing "nothing ` +
             `submitted" for this month, and the sync cannot correct it while the month is locked.\n\n` +
-            `If you have not already: close this, run the sync and click Apply, then finalize. ` +
-            `Applying is what fills these hospitals in — unlocking alone does not.\n\n` +
+            (neverSynced > 0
+              ? `${neverSynced} ${neverSynced === 1 ? 'has' : 'have'} never been synced. If you have not ` +
+                `already: close this, run the sync and click Apply, then finalize.\n\n`
+              : '') +
+            (staffKeptCount > 0
+              ? `${staffKeptCount} ${staffKeptCount === 1 ? 'was' : 'were'} set to Not started by staff ` +
+                `(marked "staff edit · kept" in the preview), and a sync won't change ` +
+                `${staffKeptCount === 1 ? 'it' : 'them'}. If that's wrong, change the hospital's task.\n\n`
+              : '') +
             `To lock the month as-is anyway, type FINALIZE.`,
         );
         if (typed?.trim().toUpperCase() !== 'FINALIZE') return;
@@ -1066,13 +1139,14 @@ function SparkRedcapSync() {
                       period={q}
                       finalized={finalized}
                       unresolvedCount={unresolvedCount}
+                      staffKeptCount={notStartedIn(rows).kept.length}
                       needsRevisionCount={needsRevisionIn(rows)}
                       totalCount={rows.length}
                       onDone={() => run(true)}
                     />
                   </div>
                   {finalized && unresolvedCount > 0 && (
-                    <FrozenNotice unresolved={unresolvedCount} total={rows.length} />
+                    <FrozenNotice rows={rows} />
                   )}
                   <div className="mt-2 overflow-x-auto rounded-xl border border-cpcqc-purple-dark/10">
                     <table className="w-full text-left text-sm">
@@ -1411,13 +1485,14 @@ function NestRedcapSync() {
                       period={p}
                       finalized={finalized}
                       unresolvedCount={unresolvedCount}
+                      staffKeptCount={notStartedIn(rows).kept.length}
                       needsRevisionCount={needsRevisionIn(rows)}
                       totalCount={rows.length}
                       onDone={() => run(true)}
                     />
                   </div>
                   {finalized && unresolvedCount > 0 && (
-                    <FrozenNotice unresolved={unresolvedCount} total={rows.length} />
+                    <FrozenNotice rows={rows} />
                   )}
                   <div className="mt-2 overflow-x-auto rounded-xl border border-cpcqc-purple-dark/10">
                     <table className="w-full text-left text-sm">
@@ -1706,13 +1781,14 @@ function SoarRedcapSync() {
                       period={p}
                       finalized={finalized}
                       unresolvedCount={unresolvedCount}
+                      staffKeptCount={notStartedIn(rows).kept.length}
                       needsRevisionCount={needsRevisionIn(rows)}
                       totalCount={rows.length}
                       onDone={() => run(true)}
                     />
                   </div>
                   {finalized && unresolvedCount > 0 && (
-                    <FrozenNotice unresolved={unresolvedCount} total={rows.length} />
+                    <FrozenNotice rows={rows} />
                   )}
                   <div className="mt-2 overflow-x-auto rounded-xl border border-cpcqc-purple-dark/10">
                     <table className="w-full text-left text-sm">
@@ -2012,13 +2088,14 @@ function TttRedcapSync() {
                       period={p}
                       finalized={finalized}
                       unresolvedCount={unresolvedCount}
+                      staffKeptCount={notStartedIn(rows).kept.length}
                       needsRevisionCount={needsRevisionIn(rows)}
                       totalCount={rows.length}
                       onDone={() => run(true)}
                     />
                   </div>
                   {finalized && unresolvedCount > 0 && (
-                    <FrozenNotice unresolved={unresolvedCount} total={rows.length} />
+                    <FrozenNotice rows={rows} />
                   )}
                   <div className="mt-2 overflow-x-auto rounded-xl border border-cpcqc-purple-dark/10">
                     <table className="w-full text-left text-sm">
