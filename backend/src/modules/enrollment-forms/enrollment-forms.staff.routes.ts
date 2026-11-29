@@ -18,7 +18,12 @@ import {
   withdrawFromList,
 } from './enrollment-forms.staff.js';
 import { previewWelcome, saveWelcomeSheet, sendWelcome, sendWelcomeTest } from './enrollment-welcome.js';
-import { previewReminders, sendReminderTest, sendReminders } from './enrollment-reminders.js';
+import {
+  cancelScheduledReminders,
+  previewReminders,
+  sendReminderTest,
+  sendReminders,
+} from './enrollment-reminders.js';
 import { onboardingTemplate } from './enrollment-emails.js';
 import {
   getOnboardingDetails,
@@ -75,22 +80,32 @@ router.post('/welcome/send', requireAuth, requireStaff, async (req, res) => {
 });
 
 // Reminders to hospitals that still owe a form: preview, a test copy to the
-// caller, then the send in batches (the page calls until none remain).
+// caller, then the send in batches (the page calls until none remain), or
+// scheduled for a Colorado time (?sendAt=2026-11-30T08:00) and cancellable.
+// ?final=true gives the final reminder's wording.
+const reminderOptions = (q: Record<string, unknown>) => ({ final: q.final === 'true' });
+
 router.get('/reminders', requireAuth, requireStaff, async (req, res) => {
   const programYear = programYearSchema.parse(req.query.programYear);
-  res.json({ preview: await previewReminders(programYear, req.auth!) });
+  res.json({ preview: await previewReminders(programYear, req.auth!, reminderOptions(req.query)) });
 });
 
 router.post('/reminders/test', requireAuth, requireStaff, async (req, res) => {
   const programYear = programYearSchema.parse(req.query.programYear);
   const index = z.coerce.number().int().min(0).parse(req.query.index ?? 0);
-  res.json(await sendReminderTest(programYear, index, req.auth!));
+  res.json(await sendReminderTest(programYear, index, req.auth!, reminderOptions(req.query)));
 });
 
 router.post('/reminders/send', requireAuth, requireStaff, async (req, res) => {
   const programYear = programYearSchema.parse(req.query.programYear);
   const max = z.coerce.number().int().min(1).max(50).parse(req.query.max ?? 20);
-  res.json(await sendReminders(programYear, max, req.auth!));
+  const sendAt = z.string().max(32).optional().parse(req.query.sendAt);
+  res.json(await sendReminders(programYear, max, req.auth!, { ...reminderOptions(req.query), sendAt }));
+});
+
+router.post('/reminders/cancel-scheduled', requireAuth, requireStaff, async (req, res) => {
+  const programYear = programYearSchema.parse(req.query.programYear);
+  res.json(await cancelScheduledReminders(programYear, req.auth!));
 });
 
 // Onboarding dates and registration: each initiative's details, written by

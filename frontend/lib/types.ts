@@ -1131,9 +1131,20 @@ export interface ReminderPreview {
   programYear: number;
   window: { opensAt: string | null; closesAt: string | null; state: 'before' | 'open' | 'after' };
   blocker: string | null;
+  /** Previewed with the final reminder's wording. */
+  final: boolean;
   emails: ReminderPreviewEmail[];
   held: WelcomePlanNote[];
   skipped: WelcomePlanNote[];
+  /** Sends scheduled and not yet gone, soonest first. */
+  scheduled: Array<{
+    sendAt: string;
+    /** "Monday, November 30 at 8:00 AM Mountain time". */
+    label: string;
+    hospitals: string[];
+    /** More than 10 minutes away, so it can still be cancelled. */
+    canCancel: boolean;
+  }>;
 }
 
 export interface WelcomeSendResult {
@@ -1141,6 +1152,8 @@ export interface WelcomeSendResult {
   failed: Array<{ hospital: string; toEmail: string; error: string | null }>;
   /** Still to send; the page calls again until it is 0. */
   remaining: number;
+  /** For a scheduled reminder send, when it goes. */
+  scheduledFor?: string;
 }
 
 /** An initiative's onboarding message for a program year. */
