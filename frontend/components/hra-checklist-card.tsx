@@ -9,12 +9,17 @@
  * the server saves each row through the same function as Manage task, so the
  * result is identical. Nothing is saved until Save; leaving the page with
  * unsaved choices asks first.
+ *
+ * HRAs come due twice a year (Q1 and Q4), so the card is collapsed to a
+ * one-line summary most of the year and opens by itself while a quarter is
+ * in season (see openByDefault). A PM's own open or close is remembered in
+ * this browser for that quarter only, so the next quarter opens again.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ClipboardCheck } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardCheck } from 'lucide-react';
 import { api } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { TaskStatusPill } from '@/components/status-pill';
@@ -44,6 +49,45 @@ function currentSet(r: HraChecklistRow): HraSet | null {
   return null;
 }
 
+/** `day` (YYYY-MM-DD) moved by `n` days. */
+function shiftDay(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! + n)).toISOString().slice(0, 10);
+}
+
+/**
+ * Open by itself while the quarter is in season: hospitals still not started,
+ * and its due date from 30 days ahead to 60 days behind (time to record it
+ * after the deadline). Otherwise only the summary line shows.
+ */
+function openByDefault(shown: { dueOn: string | null; notStarted: number } | null, today: string): boolean {
+  if (!shown?.dueOn || shown.notStarted === 0) return false;
+  return shown.dueOn <= shiftDay(today, 30) && shown.dueOn >= shiftDay(today, -60);
+}
+
+// A PM's own open/close, per initiative, for the quarter it was made on. In
+// try/catch: storage can be unavailable (private windows, blocked site data),
+// and the card must still work without it.
+const storageKey = (code: string) => `hra-checklist-open:${code}`;
+function rememberedOpen(code: string, period: string): boolean | null {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(storageKey(code)) ?? 'null') as {
+      period?: string;
+      open?: boolean;
+    } | null;
+    return v?.period === period && typeof v.open === 'boolean' ? v.open : null;
+  } catch {
+    return null;
+  }
+}
+function rememberOpen(code: string, period: string, open: boolean) {
+  try {
+    window.localStorage.setItem(storageKey(code), JSON.stringify({ period, open }));
+  } catch {
+    // Not remembered; it still opens and closes.
+  }
+}
+
 /** The edit as the server should get it, or null when it changes nothing. */
 function realChange(r: HraChecklistRow, e: Edit | undefined) {
   if (!e) return null;
@@ -59,6 +103,8 @@ export function HraChecklistCard({ code }: { code: 'TTT' | 'SPARK' | 'SOAR' | 'N
   const [busy, setBusy] = useState<'load' | 'save' | null>(null);
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  /** Null until the first load says which quarter is shown. */
+  const [open, setOpen] = useState<boolean | null>(null);
 
   const load = useCallback(
     async (period?: string) => {
@@ -137,6 +183,23 @@ export function HraChecklistCard({ code }: { code: 'TTT' | 'SPARK' | 'SOAR' | 'N
 
   const rows = data?.rows ?? [];
   const shown = data?.periods.find((p) => p.period === data.period) ?? null;
+
+  // Decided once, on the first load: the PM's own choice for this quarter if
+  // there is one, else whether the quarter is in season. Changing quarter in
+  // the picker leaves it open.
+  useEffect(() => {
+    if (open !== null || !data) return;
+    setOpen(
+      data.period ? (rememberedOpen(code, data.period) ?? openByDefault(shown, coloradoToday())) : false,
+    );
+  }, [code, data, open, shown]);
+
+  function toggle() {
+    const next = !open;
+    setOpen(next);
+    if (data?.period) rememberOpen(code, data.period, next);
+  }
+
   const pastDue = !!shown?.dueOn && coloradoToday() > shown.dueOn;
   const remaining = rows.filter((r) => r.status === 'not_started' && !edits[r.taskId]?.set);
   const severalTasks = new Set(rows.map((r) => r.taskName)).size > 1;
@@ -148,19 +211,41 @@ export function HraChecklistCard({ code }: { code: 'TTT' | 'SPARK' | 'SOAR' | 'N
   };
 
   return (
-    <section className="mb-6 rounded-2xl bg-white p-6 shadow-card">
+    <section className={clsx('mb-6 rounded-2xl bg-white shadow-card', open ? 'p-6' : 'px-6 py-4')}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 font-rounded text-lg font-extrabold text-cpcqc-purple-dark">
-            <ClipboardCheck size={18} aria-hidden /> HRA checklist
+          <h2 className="font-rounded text-lg font-extrabold text-cpcqc-purple-dark">
+            <button
+              type="button"
+              onClick={toggle}
+              disabled={open === null}
+              aria-expanded={!!open}
+              className="flex flex-wrap items-center gap-2 text-left hover:text-cpcqc-purple"
+            >
+              {open ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
+              <ClipboardCheck size={18} aria-hidden /> HRA checklist
+              {!open && (
+                <span className="text-sm font-semibold text-cpcqc-purple-dark/60">
+                  {!data
+                    ? 'Loading…'
+                    : !shown
+                      ? 'No HRA tasks'
+                      : `${quarterLabel(shown.period)}${shown.dueOn ? ` · due ${fmtDate(shown.dueOn, 'MMM d')}` : ''} · ${
+                          shown.notStarted > 0 ? `${shown.notStarted} not started` : 'all recorded'
+                        }${changes.length > 0 ? ` · ${changes.length} unsaved` : ''}`}
+                </span>
+              )}
+            </button>
           </h2>
-          <p className="mt-1 max-w-3xl text-sm text-cpcqc-purple-dark/70">
-            Hospitals enter their Hospital Readiness Assessment in REDCap. Check each one there, choose its
-            status here, then save. On time means in REDCap by the due date. Each row saves the same as
-            Manage task on the hospital&rsquo;s page.
-          </p>
+          {open && (
+            <p className="mt-1 max-w-3xl text-sm text-cpcqc-purple-dark/70">
+              Hospitals enter their Hospital Readiness Assessment in REDCap. Check each one there, choose its
+              status here, then save. On time means in REDCap by the due date. Each row saves the same as
+              Manage task on the hospital&rsquo;s page.
+            </p>
+          )}
         </div>
-        {data && data.periods.length > 0 && (
+        {open && data && data.periods.length > 0 && (
           <select
             aria-label="Quarter"
             value={data.period ?? ''}
@@ -181,12 +266,11 @@ export function HraChecklistCard({ code }: { code: 'TTT' | 'SPARK' | 'SOAR' | 'N
       {error && (
         <p className="mt-3 rounded-lg bg-cpcqc-pink-dark/10 px-3 py-2 text-sm text-cpcqc-pink-dark">{error}</p>
       )}
-      {!data && !error && <p className="mt-4 text-sm text-cpcqc-purple-dark/60">Loading…</p>}
-      {data && data.periods.length === 0 && (
+      {open && data && data.periods.length === 0 && (
         <p className="mt-4 text-sm text-cpcqc-purple-dark/60">This initiative has no HRA tasks.</p>
       )}
 
-      {data && rows.length > 0 && (
+      {open && data && rows.length > 0 && (
         <>
           <p className="mt-4 text-sm text-cpcqc-purple-dark">
             <strong>
