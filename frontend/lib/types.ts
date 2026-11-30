@@ -1286,3 +1286,33 @@ export interface StaffSetupLinkResponse {
 export interface CreateStaffAccountResponse extends StaffSetupLinkResponse {
   account: StaffAccount;
 }
+
+/** The HRA checklist: an initiative's readiness assessments for one quarter. */
+export interface HraChecklistRow {
+  taskId: string;
+  hospitalId: string;
+  hospitalName: string;
+  track: 'active' | 'sustainability';
+  taskName: string;
+  dueOn: string | null;
+  status: TaskStatus;
+  outcome: TaskOutcome;
+  completedOn: string | null;
+  note: string | null;
+}
+
+export interface HraChecklist {
+  initiative: 'TTT' | 'SPARK' | 'SOAR' | 'NEST';
+  /** Every quarter with HRA tasks, oldest first. */
+  periods: Array<{ period: string; dueOn: string | null; total: number; notStarted: number }>;
+  /** The quarter shown; null when the initiative has no HRA tasks. */
+  period: string | null;
+  rows: HraChecklistRow[];
+}
+
+export type HraSet = 'on_time' | 'late' | 'not_submitted' | 'not_started';
+
+export interface HraSaveResult {
+  saved: number;
+  failed: Array<{ hospital: string; error: string }>;
+}
