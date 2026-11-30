@@ -7,6 +7,9 @@ import { Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { InitiativeHospitalsResponse } from '@/lib/types';
 import { RequirementStatusPill } from '@/components/status-pill';
+import { HraChecklistCard } from '@/components/hra-checklist-card';
+
+const INITIATIVES = ['TTT', 'SPARK', 'SOAR', 'NEST'] as const;
 
 const TRACK_OPTIONS = [
   { value: '', label: 'All tracks' },
@@ -89,6 +92,10 @@ export default function InitiativeHospitalsPage() {
           </div>
         </div>
       </header>
+
+      {(INITIATIVES as readonly string[]).includes(code) && (
+        <HraChecklistCard code={code as (typeof INITIATIVES)[number]} />
+      )}
 
       <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-12">
         <label className="relative sm:col-span-6">

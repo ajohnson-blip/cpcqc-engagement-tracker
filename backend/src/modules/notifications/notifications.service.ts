@@ -48,6 +48,13 @@ export interface SendEmailInput {
    * the dev log preview show a placeholder instead.
    */
   redact?: string[];
+  /**
+   * Deliver at this time instead of now. SendGrid holds the email, up to 72
+   * hours ahead, and the notifications row records this as its sent time.
+   */
+  sendAt?: Date;
+  /** A SendGrid batch (createSendBatch), so the scheduled send can be cancelled. */
+  batchId?: string;
 }
 
 function redacted(text: string, values: string[] | undefined): string {
@@ -86,6 +93,7 @@ export async function sendEmail(
           to: to.join(', '),
           subject: input.subject,
           kind: input.kind,
+          ...(input.sendAt ? { scheduledFor: input.sendAt.toISOString() } : {}),
           previewBody: storedBody.length > 500 ? storedBody.slice(0, 500) + '…' : storedBody,
         },
       },
@@ -119,6 +127,8 @@ export async function sendEmail(
         // reader. Nothing here is marketing — these are confirmation and
         // password-reset links — so the click data has no use to set against that.
         tracking_settings: { click_tracking: { enable: false, enable_text: false } },
+        ...(input.sendAt ? { send_at: Math.floor(input.sendAt.getTime() / 1000) } : {}),
+        ...(input.batchId ? { batch_id: input.batchId } : {}),
         ...(input.attachments?.length
           ? {
               attachments: input.attachments.map((a) => ({
@@ -145,7 +155,7 @@ export async function sendEmail(
 
     await db
       .update(schema.notifications)
-      .set({ sentAt: new Date(), updatedAt: new Date() })
+      .set({ sentAt: input.sendAt ?? new Date(), updatedAt: new Date() })
       .where(eqId(id));
     return { id, sent: true };
   } catch (err) {
@@ -161,4 +171,47 @@ export async function sendEmail(
 
 function eqId(id: string) {
   return eq(schema.notifications.id, id);
+}
+
+/**
+ * A SendGrid batch for a scheduled send: every email scheduled with it can be
+ * cancelled together (cancelSendBatch). Without an email service this returns
+ * a local id, so scheduling works end to end in development.
+ */
+export async function createSendBatch(): Promise<{ batchId: string } | { error: string }> {
+  if (!env.SENDGRID_API_KEY) return { batchId: `local-${uuid()}` };
+  try {
+    const res = await fetch('https://api.sendgrid.com/v3/mail/batch', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.SENDGRID_API_KEY}` },
+    });
+    const text = await res.text();
+    if (!res.ok) return { error: `SendGrid ${res.status}: ${text.slice(0, 300)}` };
+    const batchId = (JSON.parse(text) as { batch_id?: unknown }).batch_id;
+    return typeof batchId === 'string' && batchId ? { batchId } : { error: 'SendGrid returned no batch id.' };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message.slice(0, 300) : 'unknown error' };
+  }
+}
+
+/**
+ * Cancels every email scheduled with a batch. SendGrid accepts this until
+ * about 10 minutes before the send time.
+ */
+export async function cancelSendBatch(batchId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!env.SENDGRID_API_KEY) {
+    logger.info({ batchId }, 'Scheduled send cancelled (no SENDGRID_API_KEY); logged only');
+    return { ok: true };
+  }
+  try {
+    const res = await fetch('https://api.sendgrid.com/v3/user/scheduled_sends', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.SENDGRID_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ batch_id: batchId, status: 'cancel' }),
+    });
+    if (res.ok) return { ok: true };
+    return { ok: false, error: `SendGrid ${res.status}: ${(await res.text()).slice(0, 300)}` };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message.slice(0, 300) : 'unknown error' };
+  }
 }

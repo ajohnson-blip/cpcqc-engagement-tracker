@@ -17,6 +17,11 @@
  * GET /staff/hospitals/:id
  *   Hospital detail: contact info, every enrollment across years, compliance
  *   per program year, recent audit log entries.
+ *
+ * GET  /staff/initiatives/:code/hra?period=2026-Q4
+ * POST /staff/initiatives/:code/hra   { changes: [{ taskId, set?, note? }] }
+ *   The HRA checklist: an initiative's readiness assessments for a quarter,
+ *   recorded in one pass (hra-checklist.service.ts).
  */
 import { Router } from 'express';
 import { z } from 'zod';
@@ -46,8 +51,37 @@ import {
   selectOverviewRollup,
 } from './staff.rollup.js';
 import { getTeamForInitiativeId } from './staff-team.service.js';
+import { getHraChecklist, saveHraChecklist } from './hra-checklist.service.js';
 
 const router = Router();
+
+// -------- /staff/initiatives/:code/hra (the HRA checklist) --------
+
+const hraCode = z.enum(['TTT', 'SPARK', 'SOAR', 'NEST']);
+
+router.get('/initiatives/:code/hra', requireAuth, requireStaff, async (req, res) => {
+  const code = hraCode.parse(req.params.code);
+  const period = z.string().regex(/^\d{4}-Q[1-4]$/).optional().parse(req.query.period);
+  res.json(await getHraChecklist(code, period));
+});
+
+const hraChangesBody = z.object({
+  changes: z
+    .array(
+      z.object({
+        taskId: z.string().min(1),
+        set: z.enum(['on_time', 'late', 'not_submitted', 'not_started']).optional(),
+        note: z.string().max(5000).nullable().optional(),
+      }),
+    )
+    .max(200),
+});
+
+router.post('/initiatives/:code/hra', requireAuth, requireStaff, async (req, res) => {
+  const code = hraCode.parse(req.params.code);
+  const { changes } = hraChangesBody.parse(req.body);
+  res.json(await saveHraChecklist(code, changes, req.auth!));
+});
 
 const STATUS_ORDER: Record<RequirementStatus, number> = {
   not_met: 0,

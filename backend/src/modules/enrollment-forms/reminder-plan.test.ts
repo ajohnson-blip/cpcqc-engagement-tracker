@@ -80,6 +80,22 @@ describe('planReminders', () => {
     expect(plan.emails.find((e) => e.links[0]!.code === 'SOAR')!.lastReminded).toBe('2026-11-09');
   });
 
+  it('skips a form with a reminder scheduled for a later day, and says when', () => {
+    const plan = planReminders(
+      input({ reminded: [{ hospitalId: 'h-ex-001', code: 'SPARK', sentAt: '2026-11-13' }] }),
+    );
+    expect(plan.skipped).toEqual([
+      { hospital: 'Example Valley Hospital', initiative: 'SPARK', reason: 'A reminder is scheduled for 2026-11-13.' },
+    ]);
+    // On the day itself it counts as reminded today, so a send that day skips it too.
+    const thatDay = planReminders(
+      input({ today: '2026-11-13', reminded: [{ hospitalId: 'h-ex-001', code: 'SPARK', sentAt: '2026-11-13' }] }),
+    );
+    expect(thatDay.skipped).toEqual([
+      { hospital: 'Example Valley Hospital', initiative: 'SPARK', reason: 'Already reminded today.' },
+    ]);
+  });
+
   it("names only the hospitals still owing a form when a shared roster's other site has filed", () => {
     const plan = planReminders(
       input({ outstanding: [{ hospitalId: 'h-ex-005', hospitalName: 'Example North', code: 'TTT' }] }),
@@ -110,6 +126,24 @@ describe('reminderEmail', () => {
     );
     expect(html).toContain('>SPARK Enrollment Form</a>');
     expect(html).toContain('>NEST Enrollment Form</a>');
+  });
+
+  it('says it is the final reminder, in the subject and the opening', () => {
+    const { subject, body } = reminderEmail({
+      recipientName: 'Jordan Lee',
+      programYear: 2027,
+      links: [link('SPARK')],
+      closesAt: '2026-12-01',
+      final: true,
+    });
+    expect(subject).toBe('Final reminder: Example Valley Hospital 2027 enrollment form due December 1, 2026');
+    expect(body).toContain(
+      'This is a final reminder that Example Valley Hospital has not yet submitted its 2027 SPARK enrollment form. ' +
+        'Enrollment forms must be submitted by December 1, 2026 to meet Colorado law.',
+    );
+    // Scheduled ahead, so it may land after the hospital has filed.
+    expect(body).toContain('If it has already been submitted, thank you, and please disregard this reminder.');
+    expect(body).not.toContain('friendly');
   });
 
   it("greets a team, and writes out Turning the Tide", () => {

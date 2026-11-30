@@ -252,11 +252,17 @@ export interface ReminderEmailInput {
   forTeam?: boolean;
   /** The enrollment window's last day (ISO). */
   closesAt: string | null;
+  /** The last reminder before forms close: says so in the subject and opening. */
+  final?: boolean;
 }
 
 /**
  * A reminder that a hospital's enrollment form is still owed, with the same
  * named link as its welcome email. Goes to whoever the form was sent to.
+ *
+ * A final reminder may be scheduled hours before it goes, so the hospital can
+ * file in between; its thank-you line covers that ("already" rather than
+ * "since this reminder was sent").
  */
 export function reminderEmail(input: ReminderEmailInput): RenderedEmail {
   const hospitals = [...new Set(input.links.map((l) => l.hospitalName))];
@@ -271,7 +277,7 @@ export function reminderEmail(input: ReminderEmailInput): RenderedEmail {
     [[`Hi ${name || 'there'},`]],
     [
       [
-        `This is a friendly reminder that ${who}${several ? ' have' : ' has'} not yet submitted ` +
+        `This is a ${input.final ? 'final' : 'friendly'} reminder that ${who}${several ? ' have' : ' has'} not yet submitted ` +
           `${plural ? 'the' : 'its'} ${input.programYear} ${listCodes(linked)} enrollment form` +
           `${plural ? 's' : ''}.` +
           (due ? ` Enrollment forms must be submitted by ${due} to meet Colorado law.` : ''),
@@ -285,12 +291,19 @@ export function reminderEmail(input: ReminderEmailInput): RenderedEmail {
         url: l.url,
       },
     ]),
-    [[`${ONE_PERSON} If it has been submitted since this reminder was sent, thank you, and please disregard it.`]],
+    [
+      [
+        input.final
+          ? `${ONE_PERSON} If it has already been submitted, thank you, and please disregard this reminder.`
+          : `${ONE_PERSON} If it has been submitted since this reminder was sent, thank you, and please disregard it.`,
+      ],
+    ],
     ...(linked.includes('TTT') ? [[[TTT_REQUIRED]]] : []),
     [['If anything has changed or if you have additional questions, please contact qi@cpcqc.org.']],
   ];
   return render(
-    `Reminder: ${who} ${input.programYear} enrollment form${plural ? 's' : ''}${due ? ` due ${due}` : ''}`,
+    `${input.final ? 'Final reminder' : 'Reminder'}: ${who} ${input.programYear} enrollment form` +
+      `${plural ? 's' : ''}${due ? ` due ${due}` : ''}`,
     paragraphs,
   );
 }

@@ -21,6 +21,7 @@ import { logger } from '@/config/logger.js';
 import { sendEmail } from '@/modules/notifications/notifications.service.js';
 import { INITIATIVE_SHORT, editLinkEmail, receiptEmail } from './enrollment-emails.js';
 import { currentOnboarding, deliverOnboardingOnSubmit } from './enrollment-onboarding.js';
+import { coloradoDay, windowState } from './enrollment-window.js';
 import type { AuthContext } from '@/middleware/auth.js';
 
 const hashToken = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -104,9 +105,8 @@ export async function getEnrollmentStepWindow(programYear: number): Promise<Enro
   const closesAt = row?.enrollmentClosesAt ?? null;
   // Unset dates mean the step isn't open yet, not that it's open forever.
   if (!opensAt || !closesAt) return { opensAt, closesAt, state: 'before' };
-  const today = new Date().toISOString().slice(0, 10);
-  const state = today < opensAt ? 'before' : today > closesAt ? 'after' : 'open';
-  return { opensAt, closesAt, state };
+  // By the Colorado calendar: forms due Dec 1 can be filed until 11:59 PM Mountain.
+  return { opensAt, closesAt, state: windowState(opensAt, closesAt) };
 }
 
 export interface EnrollmentContext {
@@ -502,7 +502,7 @@ export async function sendNewEditLink(
   const row = await db.query.enrollmentForms.findFirst({ where: eq(schema.enrollmentForms.id, formId) });
   if (!row) throw new HttpError(404, 'Enrollment form not found.');
   const window = await getEnrollmentStepWindow(row.programYear);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = coloradoDay();
   if (!window.closesAt || today > window.closesAt) {
     throw new HttpError(
       409,
@@ -580,7 +580,7 @@ export async function loadEnrollmentFormForEdit(token: string): Promise<Editable
     where: eq(schema.hospitals.id, row.hospitalId),
   });
   const window = await getEnrollmentStepWindow(row.programYear);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = coloradoDay();
   return {
     programYear: row.programYear,
     hospitalId: row.hospitalId,

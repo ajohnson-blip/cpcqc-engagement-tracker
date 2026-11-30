@@ -9,8 +9,10 @@
  * the same email as that hospital.
  *
  * Held: a form never successfully emailed, since there is no one to remind
- * yet. Skipped: a form already reminded today, so a second click (or the next
- * batch of the same send) sends nothing twice.
+ * yet. Skipped: a form already reminded today, or with a reminder scheduled
+ * for a later day (it is recorded under the day it goes), so a second click,
+ * the next batch of the same send, or a send on the scheduled day sends
+ * nothing twice.
  *
  * Pure, so it is testable without a database (the `@/` alias does not resolve
  * under vitest).
@@ -85,8 +87,12 @@ export function planReminders(input: ReminderInput): ReminderPlan {
   for (const o of outstanding) {
     const k = `${o.hospitalId}:${o.code}`;
     const last = lastReminded.get(k) ?? null;
-    if (last === input.today) {
-      skipped.push({ hospital: o.hospitalName, initiative: o.code, reason: 'Already reminded today.' });
+    if (last !== null && last >= input.today) {
+      skipped.push({
+        hospital: o.hospitalName,
+        initiative: o.code,
+        reason: last === input.today ? 'Already reminded today.' : `A reminder is scheduled for ${last}.`,
+      });
       continue;
     }
     // Everyone it reached, newest send first so the latest name is kept.

@@ -1151,9 +1151,20 @@ export interface ReminderPreview {
   programYear: number;
   window: { opensAt: string | null; closesAt: string | null; state: 'before' | 'open' | 'after' };
   blocker: string | null;
+  /** Previewed with the final reminder's wording. */
+  final: boolean;
   emails: ReminderPreviewEmail[];
   held: WelcomePlanNote[];
   skipped: WelcomePlanNote[];
+  /** Sends scheduled and not yet gone, soonest first. */
+  scheduled: Array<{
+    sendAt: string;
+    /** "Monday, November 30 at 8:00 AM Mountain time". */
+    label: string;
+    hospitals: string[];
+    /** More than 10 minutes away, so it can still be cancelled. */
+    canCancel: boolean;
+  }>;
 }
 
 export interface WelcomeSendResult {
@@ -1161,6 +1172,8 @@ export interface WelcomeSendResult {
   failed: Array<{ hospital: string; toEmail: string; error: string | null }>;
   /** Still to send; the page calls again until it is 0. */
   remaining: number;
+  /** For a scheduled reminder send, when it goes. */
+  scheduledFor?: string;
 }
 
 /** An initiative's onboarding message for a program year. */
@@ -1292,4 +1305,34 @@ export interface StaffSetupLinkResponse {
 
 export interface CreateStaffAccountResponse extends StaffSetupLinkResponse {
   account: StaffAccount;
+}
+
+/** The HRA checklist: an initiative's readiness assessments for one quarter. */
+export interface HraChecklistRow {
+  taskId: string;
+  hospitalId: string;
+  hospitalName: string;
+  track: 'active' | 'sustainability';
+  taskName: string;
+  dueOn: string | null;
+  status: TaskStatus;
+  outcome: TaskOutcome;
+  completedOn: string | null;
+  note: string | null;
+}
+
+export interface HraChecklist {
+  initiative: 'TTT' | 'SPARK' | 'SOAR' | 'NEST';
+  /** Every quarter with HRA tasks, oldest first. */
+  periods: Array<{ period: string; dueOn: string | null; total: number; notStarted: number }>;
+  /** The quarter shown; null when the initiative has no HRA tasks. */
+  period: string | null;
+  rows: HraChecklistRow[];
+}
+
+export type HraSet = 'on_time' | 'late' | 'not_submitted' | 'not_started';
+
+export interface HraSaveResult {
+  saved: number;
+  failed: Array<{ hospital: string; error: string }>;
 }
