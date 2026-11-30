@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The HRA checklist, on an initiative's staff page: every enrolled hospital's
+ * The HRA submission checklist, on an initiative's staff page: every enrolled hospital's
  * readiness assessment for one quarter, so a PM records the quarter in one
  * pass with REDCap open beside it, instead of opening each hospital's task.
  *
@@ -223,7 +223,7 @@ export function HraChecklistCard({ code }: { code: 'TTT' | 'SPARK' | 'SOAR' | 'N
               className="flex flex-wrap items-center gap-2 text-left hover:text-cpcqc-purple"
             >
               {open ? <ChevronDown size={18} aria-hidden /> : <ChevronRight size={18} aria-hidden />}
-              <ClipboardCheck size={18} aria-hidden /> HRA checklist
+              <ClipboardCheck size={18} aria-hidden /> HRA submission checklist
               {!open && (
                 <span className="text-sm font-semibold text-cpcqc-purple-dark/60">
                   {!data
