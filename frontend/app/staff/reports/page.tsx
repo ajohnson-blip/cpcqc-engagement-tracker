@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
   Download,
   FileText,
   FileSpreadsheet,
@@ -227,10 +228,11 @@ function SortHeader({
   );
 }
 
-// The Role filter narrows the list, and with it Copy emails and the CSV, to
-// one role, e.g. to email every C-Suite Sponsor. Roles are typed by hand on
-// enrollment forms, so spellings that differ only in case or spacing ("L&D
-// champion", "L&D Champion") are one option, named by the commonest spelling.
+// The Roles filter narrows the list, and with it Copy emails and the CSV, to
+// the roles ticked, e.g. "C-Suite" and "C-Suite Sponsor" together; none
+// ticked means every role. Roles are typed by hand on enrollment forms, so
+// spellings that differ only in case or spacing ("L&D champion", "L&D
+// Champion") are one option, named by the commonest spelling.
 const NO_ROLE = '__none__';
 const roleKeyOf = (r: string | null) => (r ?? '').trim().toLowerCase() || NO_ROLE;
 
@@ -253,6 +255,104 @@ function roleOptions(contacts: ChampionContact[]): Array<{ key: string; label: s
     );
 }
 
+type RoleOption = { key: string; label: string; count: number };
+
+/** "All roles", the one or two roles ticked, or how many. */
+function rolesSummary(picked: RoleOption[]): string {
+  if (picked.length === 0) return 'All roles';
+  if (picked.length <= 2) return picked.map((r) => r.label).join(' + ');
+  return `${picked.length} roles`;
+}
+
+/** A button that opens a checklist of roles; ticking several combines them. */
+function RolesFilter({
+  options,
+  picked,
+  onChange,
+  disabled,
+}: {
+  options: RoleOption[];
+  picked: string[];
+  onChange: (keys: string[]) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Closes on a click outside it or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const chosen = options.filter((o) => picked.includes(o.key));
+  const toggle = (key: string) =>
+    onChange(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
+        className={`inline-flex max-w-xs items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
+          chosen.length > 0
+            ? 'border-cpcqc-purple bg-cpcqc-purple/10 text-cpcqc-purple-dark'
+            : 'border-cpcqc-purple-dark/20 bg-white text-cpcqc-purple-dark'
+        }`}
+      >
+        <span className="truncate">Roles: {rolesSummary(chosen)}</span>
+        <ChevronDown size={14} aria-hidden className="shrink-0" />
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-label="Roles"
+          className="absolute left-0 z-20 mt-2 max-h-80 w-72 overflow-auto rounded-xl bg-white p-2 shadow-lg ring-1 ring-cpcqc-purple-dark/10"
+        >
+          <div className="flex items-center justify-between px-2 py-1 text-xs">
+            <span className="font-bold uppercase tracking-wide text-cpcqc-purple-dark/60">
+              {chosen.length > 0 ? `${chosen.length} chosen` : 'All roles'}
+            </span>
+            {chosen.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="font-bold uppercase tracking-wide text-cpcqc-purple hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {options.map((o) => (
+            <label
+              key={o.key}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-cpcqc-purple-dark hover:bg-cpcqc-cream"
+            >
+              <input type="checkbox" checked={picked.includes(o.key)} onChange={() => toggle(o.key)} />
+              <span className="flex-1">{o.label}</span>
+              <span className="text-xs text-cpcqc-purple-dark/50">{o.count}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function csvCell(v: string | null): string {
   const s = (v ?? '').replace(/"/g, '""');
   return /[",\n]/.test(s) ? `"${s}"` : s;
@@ -264,21 +364,23 @@ function ChampionContactsCard() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sort, setSort] = useState<ContactSort>({ key: 'hospital', dir: 'asc' });
-  /** A roleKeyOf value, or '' for every role. */
-  const [role, setRole] = useState('');
+  /** roleKeyOf values ticked; none means every role. */
+  const [picked, setPicked] = useState<string[]>([]);
   const sorted = useMemo(() => (contacts ? sortContacts(contacts, sort) : null), [contacts, sort]);
   const roles = useMemo(() => (contacts ? roleOptions(contacts) : []), [contacts]);
-  const roleLabel = roles.find((r) => r.key === role)?.label ?? null;
+  const chosenRoles = roles.filter((r) => picked.includes(r.key));
   // What the table shows, and what Copy emails and the CSV take.
   const visible = useMemo(
-    () => (sorted && role ? sorted.filter((c) => roleKeyOf(c.role) === role) : sorted),
-    [sorted, role],
+    () => (sorted && picked.length > 0 ? sorted.filter((c) => picked.includes(roleKeyOf(c.role))) : sorted),
+    [sorted, picked],
   );
 
-  // Switching initiative keeps the role chosen if that initiative has it.
+  // Switching initiative keeps the roles ticked that it has, and drops the rest.
   useEffect(() => {
-    if (contacts && role && !roles.some((r) => r.key === role)) setRole('');
-  }, [contacts, role, roles]);
+    if (!contacts) return;
+    const kept = picked.filter((k) => roles.some((r) => r.key === k));
+    if (kept.length !== picked.length) setPicked(kept);
+  }, [contacts, picked, roles]);
 
   function changeSort(key: ContactSortKey) {
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -308,7 +410,7 @@ function ChampionContactsCard() {
   function downloadCsv() {
     if (!visible) return;
     const header = ['Hospital', 'Region', 'Initiative', 'Name', 'Role', 'Email', 'Phone'];
-    // What is shown, in the order shown: one role's contacts if filtered.
+    // What is shown, in the order shown: only the roles ticked, if any.
     const lines = [
       header.join(','),
       ...visible.map((c) =>
@@ -321,9 +423,13 @@ function ChampionContactsCard() {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    const roleSlug = roleLabel
-      ? `-${roleLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
-      : '';
+    const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const roleSlug =
+      chosenRoles.length === 0
+        ? ''
+        : chosenRoles.length <= 2
+          ? `-${chosenRoles.map((r) => slug(r.label)).join('-')}`
+          : `-${chosenRoles.length}-roles`;
     a.download = `cpcqc-champion-contacts-${initiative}${roleSlug}.csv`;
     document.body.appendChild(a);
     a.click();
@@ -344,8 +450,10 @@ function ChampionContactsCard() {
   }
 
   return (
-    <section className="mt-10 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-cpcqc-purple-dark/5">
-      <div className="h-1 w-full bg-cpcqc-teal-dark" />
+    // Not overflow-hidden, which would clip the Roles checklist when the list is
+    // short; the top bar rounds its own corners instead.
+    <section className="mt-10 rounded-2xl bg-white shadow-card ring-1 ring-cpcqc-purple-dark/5">
+      <div className="h-1 w-full rounded-t-2xl bg-cpcqc-teal-dark" />
       <div className="p-5">
         <h2 className="inline-flex items-center gap-2 font-rounded text-lg font-extrabold text-cpcqc-purple-dark">
           <Users size={18} aria-hidden /> Champion contacts
@@ -373,24 +481,12 @@ function ChampionContactsCard() {
             ))}
           </div>
 
-          <select
-            aria-label="Role"
-            value={role}
-            onChange={(e) => setRole(e.target.value)}
+          <RolesFilter
+            options={roles}
+            picked={picked}
+            onChange={setPicked}
             disabled={!contacts || roles.length === 0}
-            className={`rounded-full border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
-              role
-                ? 'border-cpcqc-purple bg-cpcqc-purple/10 text-cpcqc-purple-dark'
-                : 'border-cpcqc-purple-dark/20 bg-white text-cpcqc-purple-dark'
-            }`}
-          >
-            <option value="">All roles</option>
-            {roles.map((r) => (
-              <option key={r.key} value={r.key}>
-                {r.label} ({r.count})
-              </option>
-            ))}
-          </select>
+          />
 
           <button
             type="button"
@@ -426,8 +522,8 @@ function ChampionContactsCard() {
         ) : contacts ? (
           <>
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-cpcqc-purple-dark/60">
-              {role && visible
-                ? `${visible.length} of ${contacts.length} contacts · ${roleLabel} · ${withEmail} with email`
+              {chosenRoles.length > 0 && visible
+                ? `${visible.length} of ${contacts.length} contacts · ${rolesSummary(chosenRoles)} · ${withEmail} with email`
                 : `${contacts.length} contact${contacts.length === 1 ? '' : 's'} · ${withEmail} with email`}
             </p>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-cpcqc-purple-dark/10">
