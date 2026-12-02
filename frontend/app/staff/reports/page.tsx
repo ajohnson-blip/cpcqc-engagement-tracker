@@ -1,7 +1,18 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Download, FileText, FileSpreadsheet, Users, Copy, Check, Mail } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Download,
+  FileText,
+  FileSpreadsheet,
+  Users,
+  Copy,
+  Check,
+  Mail,
+} from 'lucide-react';
 import { api, apiFetch } from '@/lib/api';
 import type {
   InitiativeHospitalsResponse,
@@ -152,6 +163,70 @@ export default function StaffReportsPage() {
 const CONTACT_INITIATIVES = ['all', 'TTT', 'SPARK', 'SOAR', 'NEST'] as const;
 type ContactInitiative = (typeof CONTACT_INITIATIVES)[number];
 
+// PMs asked to sort champions by role, e.g. to see every C-Suite Sponsor
+// together. Any column header sorts; a second click reverses it.
+type ContactSortKey = 'hospital' | 'initiative' | 'name' | 'role';
+type ContactSort = { key: ContactSortKey; dir: 'asc' | 'desc' };
+
+const contactField = (c: ChampionContact, key: ContactSortKey): string | null =>
+  key === 'hospital' ? c.hospital : key === 'initiative' ? c.initiativeCode : key === 'name' ? c.name : c.role;
+
+/**
+ * Sorted by the chosen column, ignoring case, so "L&D champion" sits with
+ * "L&D Champion". Blank values go last either way. Ties fall back to the
+ * server's own order: hospital, initiative, name.
+ */
+function sortContacts(contacts: ChampionContact[], sort: ContactSort): ChampionContact[] {
+  const cmp = (a: string | null, b: string | null) =>
+    (a ?? '').localeCompare(b ?? '', 'en', { sensitivity: 'base', numeric: true });
+  const blank = (v: string | null) => !v || !v.trim();
+  return [...contacts].sort((a, b) => {
+    const va = contactField(a, sort.key);
+    const vb = contactField(b, sort.key);
+    if (blank(va) !== blank(vb)) return blank(va) ? 1 : -1;
+    const primary = cmp(va, vb) * (sort.dir === 'asc' ? 1 : -1);
+    if (primary !== 0) return primary;
+    return (
+      cmp(a.hospital, b.hospital) ||
+      cmp(a.initiativeCode ?? '~', b.initiativeCode ?? '~') ||
+      cmp(a.name, b.name)
+    );
+  });
+}
+
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+}: {
+  label: string;
+  sortKey: ContactSortKey;
+  sort: ContactSort;
+  onSort: (key: ContactSortKey) => void;
+}) {
+  const active = sort.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className="px-3 py-2"
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-cpcqc-purple ${
+          active ? 'text-cpcqc-purple-dark' : ''
+        }`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon size={12} aria-hidden className={active ? '' : 'opacity-40'} />
+      </button>
+    </th>
+  );
+}
+
 function csvCell(v: string | null): string {
   const s = (v ?? '').replace(/"/g, '""');
   return /[",\n]/.test(s) ? `"${s}"` : s;
@@ -162,6 +237,12 @@ function ChampionContactsCard() {
   const [contacts, setContacts] = useState<ChampionContact[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sort, setSort] = useState<ContactSort>({ key: 'hospital', dir: 'asc' });
+  const sorted = useMemo(() => (contacts ? sortContacts(contacts, sort) : null), [contacts, sort]);
+
+  function changeSort(key: ContactSortKey) {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -185,11 +266,12 @@ function ChampionContactsCard() {
   const withEmail = (contacts ?? []).filter((c) => c.email?.trim()).length;
 
   function downloadCsv() {
-    if (!contacts) return;
+    if (!sorted) return;
     const header = ['Hospital', 'Region', 'Initiative', 'Name', 'Role', 'Email', 'Phone'];
+    // In the order shown, so a role-sorted list downloads role-sorted.
     const lines = [
       header.join(','),
-      ...contacts.map((c) =>
+      ...sorted.map((c) =>
         [c.hospital, c.region, c.initiativeCode, c.name, c.role, c.email, c.phone]
           .map(csvCell)
           .join(','),
@@ -286,18 +368,18 @@ function ChampionContactsCard() {
             </p>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-cpcqc-purple-dark/10">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-cpcqc-cream/60 text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/70">
+                <thead className="sticky top-0 z-10 bg-cpcqc-cream text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/70">
                   <tr>
-                    <th className="px-3 py-2">Hospital</th>
-                    <th className="px-3 py-2">Initiative</th>
-                    <th className="px-3 py-2">Name</th>
-                    <th className="px-3 py-2">Role</th>
+                    <SortHeader label="Hospital" sortKey="hospital" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Initiative" sortKey="initiative" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Name" sortKey="name" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Role" sortKey="role" sort={sort} onSort={changeSort} />
                     <th className="px-3 py-2">Email</th>
                     <th className="px-3 py-2">Phone</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {contacts.map((c, i) => (
+                  {(sorted ?? []).map((c, i) => (
                     <tr key={i} className="border-t border-cpcqc-purple-dark/10">
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.hospital}</td>
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.initiativeCode ?? '—'}</td>
