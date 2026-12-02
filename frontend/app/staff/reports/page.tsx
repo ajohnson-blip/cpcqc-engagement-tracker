@@ -227,6 +227,32 @@ function SortHeader({
   );
 }
 
+// The Role filter narrows the list, and with it Copy emails and the CSV, to
+// one role, e.g. to email every C-Suite Sponsor. Roles are typed by hand on
+// enrollment forms, so spellings that differ only in case or spacing ("L&D
+// champion", "L&D Champion") are one option, named by the commonest spelling.
+const NO_ROLE = '__none__';
+const roleKeyOf = (r: string | null) => (r ?? '').trim().toLowerCase() || NO_ROLE;
+
+function roleOptions(contacts: ChampionContact[]): Array<{ key: string; label: string; count: number }> {
+  const groups = new Map<string, Map<string, number>>();
+  for (const c of contacts) {
+    const key = roleKeyOf(c.role);
+    const spelling = (c.role ?? '').trim() || 'No role';
+    const g = groups.get(key) ?? new Map<string, number>();
+    g.set(spelling, (g.get(spelling) ?? 0) + 1);
+    groups.set(key, g);
+  }
+  return [...groups.entries()]
+    .map(([key, spellings]) => {
+      const ranked = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      return { key, label: ranked[0]![0], count: ranked.reduce((n, [, c]) => n + c, 0) };
+    })
+    .sort((a, b) =>
+      a.key === NO_ROLE ? 1 : b.key === NO_ROLE ? -1 : a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }),
+    );
+}
+
 function csvCell(v: string | null): string {
   const s = (v ?? '').replace(/"/g, '""');
   return /[",\n]/.test(s) ? `"${s}"` : s;
@@ -238,7 +264,21 @@ function ChampionContactsCard() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [sort, setSort] = useState<ContactSort>({ key: 'hospital', dir: 'asc' });
+  /** A roleKeyOf value, or '' for every role. */
+  const [role, setRole] = useState('');
   const sorted = useMemo(() => (contacts ? sortContacts(contacts, sort) : null), [contacts, sort]);
+  const roles = useMemo(() => (contacts ? roleOptions(contacts) : []), [contacts]);
+  const roleLabel = roles.find((r) => r.key === role)?.label ?? null;
+  // What the table shows, and what Copy emails and the CSV take.
+  const visible = useMemo(
+    () => (sorted && role ? sorted.filter((c) => roleKeyOf(c.role) === role) : sorted),
+    [sorted, role],
+  );
+
+  // Switching initiative keeps the role chosen if that initiative has it.
+  useEffect(() => {
+    if (contacts && role && !roles.some((r) => r.key === role)) setRole('');
+  }, [contacts, role, roles]);
 
   function changeSort(key: ContactSortKey) {
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -261,17 +301,17 @@ function ChampionContactsCard() {
 
   // De-duped, non-empty emails — what you'd paste into a To/BCC field.
   const emails = Array.from(
-    new Set((contacts ?? []).map((c) => c.email?.trim()).filter((e): e is string => !!e).map((e) => e.toLowerCase())),
+    new Set((visible ?? []).map((c) => c.email?.trim()).filter((e): e is string => !!e).map((e) => e.toLowerCase())),
   );
-  const withEmail = (contacts ?? []).filter((c) => c.email?.trim()).length;
+  const withEmail = (visible ?? []).filter((c) => c.email?.trim()).length;
 
   function downloadCsv() {
-    if (!sorted) return;
+    if (!visible) return;
     const header = ['Hospital', 'Region', 'Initiative', 'Name', 'Role', 'Email', 'Phone'];
-    // In the order shown, so a role-sorted list downloads role-sorted.
+    // What is shown, in the order shown: one role's contacts if filtered.
     const lines = [
       header.join(','),
-      ...sorted.map((c) =>
+      ...visible.map((c) =>
         [c.hospital, c.region, c.initiativeCode, c.name, c.role, c.email, c.phone]
           .map(csvCell)
           .join(','),
@@ -281,7 +321,10 @@ function ChampionContactsCard() {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `cpcqc-champion-contacts-${initiative}.csv`;
+    const roleSlug = roleLabel
+      ? `-${roleLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+      : '';
+    a.download = `cpcqc-champion-contacts-${initiative}${roleSlug}.csv`;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
@@ -309,7 +352,7 @@ function ChampionContactsCard() {
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-cpcqc-purple-dark/70">
           The champion roster as a contact list — for emailing a cohort or building a mail
-          merge. Filter by initiative, then download a CSV or copy every email at once.
+          merge. Filter by initiative and role, then download a CSV or copy every email at once.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -330,9 +373,28 @@ function ChampionContactsCard() {
             ))}
           </div>
 
+          <select
+            aria-label="Role"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            disabled={!contacts || roles.length === 0}
+            className={`rounded-full border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
+              role
+                ? 'border-cpcqc-purple bg-cpcqc-purple/10 text-cpcqc-purple-dark'
+                : 'border-cpcqc-purple-dark/20 bg-white text-cpcqc-purple-dark'
+            }`}
+          >
+            <option value="">All roles</option>
+            {roles.map((r) => (
+              <option key={r.key} value={r.key}>
+                {r.label} ({r.count})
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
-            disabled={!contacts || contacts.length === 0}
+            disabled={!visible || visible.length === 0}
             onClick={downloadCsv}
             className="inline-flex items-center gap-1.5 rounded-full bg-cpcqc-purple px-4 py-2 font-rounded text-sm font-bold uppercase tracking-wide text-white shadow-sm hover:bg-cpcqc-purple/90 disabled:opacity-50"
           >
@@ -364,7 +426,9 @@ function ChampionContactsCard() {
         ) : contacts ? (
           <>
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-cpcqc-purple-dark/60">
-              {contacts.length} contact{contacts.length === 1 ? '' : 's'} · {withEmail} with email
+              {role && visible
+                ? `${visible.length} of ${contacts.length} contacts · ${roleLabel} · ${withEmail} with email`
+                : `${contacts.length} contact${contacts.length === 1 ? '' : 's'} · ${withEmail} with email`}
             </p>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-cpcqc-purple-dark/10">
               <table className="w-full text-left text-sm">
@@ -379,7 +443,7 @@ function ChampionContactsCard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(sorted ?? []).map((c, i) => (
+                  {(visible ?? []).map((c, i) => (
                     <tr key={i} className="border-t border-cpcqc-purple-dark/10">
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.hospital}</td>
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.initiativeCode ?? '—'}</td>
