@@ -28,6 +28,24 @@ export function closesInLabel(days: number): string {
   return `closes in ${days} days`;
 }
 
+/**
+ * A moment as Colorado sees it, wherever the reader is: "Dec 2, 2026, 3:14 PM MST".
+ */
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('en-US', {
+    timeZone: 'America/Denver',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  });
+}
+
 export function fmtPeriod(period: string): string {
   // "2026-Q1" → "Q1 2026"; "2026-03" → "Mar 2026"; "2026-annual" → "Annual 2026"
   const m = /^(\d{4})-(.+)$/.exec(period);

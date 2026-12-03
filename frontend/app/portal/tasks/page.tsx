@@ -87,6 +87,8 @@ export default function PortalTasksPage() {
       // The task's real note and payload: the modal opened from here edits
       // them, and a blank stand-in would be saved over what's there.
       staffNote: t.staffNote,
+      staffNoteUpdatedAt: t.staffNoteUpdatedAt,
+      staffNoteBy: t.staffNoteBy,
       attachmentUrl: t.attachmentUrl,
       payload: t.payload,
       updatedAt: t.updatedAt,
@@ -112,6 +114,8 @@ export default function PortalTasksPage() {
               outcome: u.outcome,
               completedOn: u.completedOn,
               staffNote: u.staffNote,
+              staffNoteUpdatedAt: u.staffNoteUpdatedAt,
+              staffNoteBy: u.staffNoteBy,
               attachmentUrl: u.attachmentUrl,
               payload: u.payload,
               updatedAt: u.updatedAt,

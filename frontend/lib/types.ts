@@ -621,6 +621,10 @@ export interface TaskRow {
   outcome: TaskOutcome;
   completedOn: string | null;
   staffNote: string | null;
+  /** When the comment's text last changed; null when unknown (or no comment). */
+  staffNoteUpdatedAt: string | null;
+  /** Who changed it: "Jane Doe", "Kari Ricard, CPCQC", "REDCap sync", … */
+  staffNoteBy: string | null;
   attachmentUrl: string | null;
   payload: Record<string, unknown> | null;
   updatedAt: string;
@@ -795,6 +799,8 @@ export interface MyTasksResponse {
     outcome: TaskOutcome;
     completedOn: string | null;
     staffNote: string | null;
+    staffNoteUpdatedAt: string | null;
+    staffNoteBy: string | null;
     attachmentUrl: string | null;
     payload: Record<string, unknown> | null;
     updatedAt: string;

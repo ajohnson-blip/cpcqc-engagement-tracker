@@ -70,6 +70,7 @@ import {
 } from './sync-overrides.js';
 import { statusSetByPerson } from './person-decisions.js';
 import { assertSyncEnabled } from './sync-gate.js';
+import { noteStamp } from '@/modules/tasks/task-comments.js';
 
 type TaskStatus = 'not_started' | 'current_activities' | 'complete' | 'needs_revision';
 type TaskOutcome = 'on_time' | 'late' | 'attended' | 'missed' | 'not_submitted' | null;
@@ -194,6 +195,7 @@ async function updateTaskInstance(
       outcome: patch.outcome,
       completedOn: toIsoDateOrNull(patch.completedOn),
       staffNote: patch.note,
+      ...noteStamp(ti.staffNote, patch.note, 'redcap-ttt-sync', now),
       payload: patch.payload,
       updatedBy: 'redcap-ttt-sync',
       updatedAt: now,

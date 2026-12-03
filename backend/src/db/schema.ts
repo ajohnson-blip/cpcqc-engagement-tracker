@@ -364,6 +364,11 @@ export const taskInstances = pgTable(
     outcome: taskOutcome('outcome'),
     completedOn: date('completed_on'),
     staffNote: text('staff_note'),
+    // When the comment's text last changed, and who changed it: a user id, or
+    // a writer's tag ('redcap-…-sync', 'pm-data-importer'). Null when there is
+    // no comment, or it predates these columns and its history couldn't say.
+    staffNoteUpdatedAt: timestamp('staff_note_updated_at', { withTimezone: true }),
+    staffNoteUpdatedBy: text('staff_note_updated_by'),
     attachmentUrl: text('attachment_url'),
     payload: jsonb('payload'), // type-specific data (attendees, advising notes, HRA responses, etc.)
     updatedBy: text('updated_by'),

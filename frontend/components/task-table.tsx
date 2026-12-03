@@ -5,6 +5,7 @@ import { ExternalLink } from 'lucide-react';
 import { TaskStatusPill } from './status-pill';
 import { ManageTaskModal } from './manage-task-modal';
 import { TaskCommentModal } from './task-comment-modal';
+import { NoteStamp } from './note-stamp';
 import { fmtDate, fmtPeriod, TASK_TYPE_LABEL } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
 import { latestAims, scheduledDateFor } from '@/lib/qi-advising';
@@ -97,12 +98,15 @@ export function TaskTable({
             // line-clamp-2 + the native title tooltip lets a user skim the
             // first ~2 lines and hover for the full text without leaving the
             // table. Modal still owns the full edit surface.
-            <span
-              title={noteText}
-              className="line-clamp-2 cursor-help break-words leading-snug"
-            >
-              {noteText}
-            </span>
+            <>
+              <span
+                title={noteText}
+                className="line-clamp-2 cursor-help break-words leading-snug"
+              >
+                {noteText}
+              </span>
+              <NoteStamp task={task} className="mt-1 text-[11px] leading-tight text-cpcqc-purple-dark/55" />
+            </>
           ) : (
             <span className="text-cpcqc-purple-dark/40">—</span>
           )}

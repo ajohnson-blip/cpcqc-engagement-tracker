@@ -25,6 +25,8 @@ import { computeCohortBenchmark, type CohortBenchmark } from '@/modules/complian
 import { getTeamsForInitiativeIds } from '@/modules/staff/staff-team.service.js';
 import { dedupeWithdrawnDuplicates, selectOverviewRollup } from '@/modules/staff/staff.rollup.js';
 import { latestNotesSession, nextSessionOn } from '@/modules/tasks/qi-advising.js';
+import { noteFields } from '@/modules/tasks/tasks.service.js';
+import { loadNoteAuthors } from '@/modules/tasks/comment-notices.js';
 
 const router = Router();
 
@@ -427,6 +429,7 @@ router.get('/tasks', requireAuth, async (req, res) => {
     return futureEfComplete.get(`${r.task.enrollmentId}::${r.programYear.year}`) === true;
   });
 
+  const noteAuthors = await loadNoteAuthors(visibleRows.map((r) => r.task.staffNoteUpdatedBy));
   let tasks = visibleRows.map((r) => ({
     id: r.task.id,
     enrollmentId: r.task.enrollmentId,
@@ -446,6 +449,7 @@ router.get('/tasks', requireAuth, async (req, res) => {
     // The same task the initiative page lists, so a task opened from here
     // shows (and saves over) what is really on it.
     staffNote: r.task.staffNote,
+    ...noteFields(r.task, noteAuthors),
     attachmentUrl: r.task.attachmentUrl,
     payload: r.task.payload,
     updatedAt: r.task.updatedAt,
