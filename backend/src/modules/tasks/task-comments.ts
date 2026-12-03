@@ -65,6 +65,8 @@ export interface CommentNoticeInput {
   hospitalName: string;
   initiativeCode: string;
   initiativeName: string;
+  /** The initiative's QI advisor(s) on the Team page; empty when none is set. */
+  advisors: Array<{ name: string; email: string }>;
   taskName: string;
   period: string;
   comment: string;
@@ -74,14 +76,31 @@ export interface CommentNoticeInput {
   hospitalUrl: string;
 }
 
-/** The QI advisor's email about a hospital's comment. Plain text. */
+/** "Jenna McKoy", "A and B", or null with no advisor. */
+function advisorNames(advisors: CommentNoticeInput['advisors']): string | null {
+  if (advisors.length === 0) return null;
+  const names = advisors.map((a) => a.name);
+  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/**
+ * The shared QI inbox's email about a hospital's comment, naming the
+ * initiative's QI advisor in the subject (so the inbox can sort by it) and the
+ * body. Plain text.
+ */
 export function commentNoticeEmail(input: CommentNoticeInput): { subject: string; body: string } {
   const task = taskTitle(input.taskName, input.period);
+  const advisor = advisorNames(input.advisors);
   const body = [
     `${input.authorName} (${input.authorEmail}) at ${input.hospitalName} ${
       input.previous ? 'updated a comment' : 'left a comment'
     } in the Engagement Tracker.`,
     '',
+    `QI advisor: ${
+      input.advisors.length
+        ? input.advisors.map((a) => `${a.name} (${a.email})`).join(', ')
+        : `none set for ${input.initiativeCode} on the Team page`
+    }`,
     `Initiative: ${input.initiativeName}`,
     `Task: ${task}`,
     `When: ${mountainLabel(input.at)}`,
@@ -92,11 +111,10 @@ export function commentNoticeEmail(input: CommentNoticeInput): { subject: string
     '',
     `Open ${input.hospitalName} in the tracker:`,
     input.hospitalUrl,
-    '',
-    `You're getting this because you're the QI advisor for ${input.initiativeCode} in the Engagement Tracker.`,
   ].join('\n');
+  const tag = advisor ? `${input.initiativeCode} · ${advisor}` : input.initiativeCode;
   return {
-    subject: `[${input.initiativeCode}] ${input.previous ? 'Updated comment' : 'Comment'} from ${input.hospitalName}: ${task}`,
+    subject: `[${tag}] ${input.previous ? 'Updated comment' : 'Comment'} from ${input.hospitalName}: ${task}`,
     body,
   };
 }

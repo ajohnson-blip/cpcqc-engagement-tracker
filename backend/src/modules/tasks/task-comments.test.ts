@@ -67,6 +67,7 @@ describe('commentNoticeEmail', () => {
     hospitalName: 'Example Hospital',
     initiativeCode: 'SOAR',
     initiativeName: 'SOAR: Primary Cesarean Reduction',
+    advisors: [{ name: 'Pat Advisor', email: 'pat@cpcqc.example.test' }],
     taskName: 'Submit September SOAR data',
     period: '2026-09',
     comment: 'We had zero primary cesareans in September.',
@@ -75,22 +76,38 @@ describe('commentNoticeEmail', () => {
     hospitalUrl: 'https://tracker.example.test/staff/hospitals/h1',
   };
 
-  it('says who commented, on what, when, and links to the hospital', () => {
+  it('names the advisor, says who commented, on what, when, and links to the hospital', () => {
     const { subject, body } = commentNoticeEmail(base);
-    expect(subject).toBe('[SOAR] Comment from Example Hospital: Submit September SOAR data, 2026');
+    expect(subject).toBe('[SOAR · Pat Advisor] Comment from Example Hospital: Submit September SOAR data, 2026');
+    expect(body).toContain('QI advisor: Pat Advisor (pat@cpcqc.example.test)');
     expect(body).toContain('Jane Doe (jane@ex-001.example.test) at Example Hospital left a comment');
     expect(body).toContain('Task: Submit September SOAR data, 2026');
     expect(body).toContain('When: Wednesday, December 2 at 3:14 PM Mountain time');
     expect(body).toContain('Comment:\nWe had zero primary cesareans in September.');
     expect(body).toContain('https://tracker.example.test/staff/hospitals/h1');
-    expect(body).toContain("you're the QI advisor for SOAR");
     expect(body).not.toContain('It replaced');
   });
 
   it('shows what an updated comment replaced', () => {
     const { subject, body } = commentNoticeEmail({ ...base, previous: 'Data coming soon.' });
-    expect(subject).toBe('[SOAR] Updated comment from Example Hospital: Submit September SOAR data, 2026');
+    expect(subject).toBe('[SOAR · Pat Advisor] Updated comment from Example Hospital: Submit September SOAR data, 2026');
     expect(body).toContain('updated a comment in the Engagement Tracker');
     expect(body).toContain('It replaced:\nData coming soon.');
+  });
+
+  it('names two advisors, or says none is set', () => {
+    const two = commentNoticeEmail({
+      ...base,
+      advisors: [
+        { name: 'Pat Advisor', email: 'pat@cpcqc.example.test' },
+        { name: 'Sam Advisor', email: 'sam@cpcqc.example.test' },
+      ],
+    });
+    expect(two.subject).toMatch(/^\[SOAR · Pat Advisor and Sam Advisor\] /);
+    expect(two.body).toContain('QI advisor: Pat Advisor (pat@cpcqc.example.test), Sam Advisor (sam@cpcqc.example.test)');
+
+    const none = commentNoticeEmail({ ...base, advisors: [] });
+    expect(none.subject).toMatch(/^\[SOAR\] Comment from /);
+    expect(none.body).toContain('QI advisor: none set for SOAR on the Team page');
   });
 });

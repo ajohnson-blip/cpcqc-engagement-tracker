@@ -29,11 +29,15 @@ export async function loadNoteAuthors(by: Array<string | null>): Promise<Map<str
 
 const HOSPITAL_ROLES = new Set(['hospital_user', 'hospital_admin']);
 
+/** The shared QI inbox. Each notice names the initiative's QI advisor. */
+export const COMMENT_NOTICE_TO = 'qi@cpcqc.org';
+
 /**
- * Email the QI advisor(s) assigned to the task's initiative (Team page) that
- * someone at the hospital commented. Only hospital users' comments, and only
- * when the text changed and isn't being cleared. Never throws: the comment is
- * already saved, so a failure here is logged, not shown.
+ * Email the shared QI inbox that someone at the hospital commented, naming the
+ * QI advisor(s) assigned to the task's initiative on the Team page. Only
+ * hospital users' comments, and only when the text changed and isn't being
+ * cleared. Sent even when no advisor is set, so no comment goes unseen. Never
+ * throws: the comment is already saved, so a failure here is logged, not shown.
  */
 export async function notifyAdvisorsOfComment(input: {
   taskId: string;
@@ -66,7 +70,12 @@ export async function notifyAdvisorsOfComment(input: {
     if (!row) return;
 
     const advisors = await db
-      .selectDistinct({ id: schema.users.id, email: schema.users.email })
+      .selectDistinct({
+        id: schema.users.id,
+        email: schema.users.email,
+        firstName: schema.users.firstName,
+        lastName: schema.users.lastName,
+      })
       .from(schema.staffInitiativeAssignments)
       .innerJoin(schema.users, eq(schema.users.id, schema.staffInitiativeAssignments.userId))
       .where(
@@ -76,10 +85,6 @@ export async function notifyAdvisorsOfComment(input: {
           isNull(schema.users.deactivatedAt),
         ),
       );
-    if (advisors.length === 0) {
-      logger.info({ taskId: input.taskId, initiative: row.initiativeCode }, 'Comment notice: no QI advisor assigned');
-      return;
-    }
 
     const author = await db.query.users.findFirst({ where: eq(schema.users.id, input.ctx.userId) });
     const authorName =
@@ -93,6 +98,12 @@ export async function notifyAdvisorsOfComment(input: {
       hospitalName: row.hospitalName,
       initiativeCode: row.initiativeCode,
       initiativeName: row.initiativeName,
+      advisors: advisors
+        .map((a) => ({
+          name: [a.firstName, a.lastName].filter((s) => s?.trim()).join(' ').trim() || a.email,
+          email: a.email,
+        }))
+        .sort((x, y) => x.name.localeCompare(y.name)),
       taskName: row.taskName,
       period: row.period,
       comment: input.comment,
@@ -100,16 +111,13 @@ export async function notifyAdvisorsOfComment(input: {
       at: input.at,
       hospitalUrl: `${frontendBaseUrl()}/staff/hospitals/${row.hospitalId}`,
     });
-    const [first, ...rest] = advisors;
     await sendEmail({
-      toEmail: first!.email,
-      alsoTo: rest.map((a) => a.email),
-      userId: advisors.length === 1 ? first!.id : null,
+      toEmail: COMMENT_NOTICE_TO,
       kind: 'task.comment_notice',
       relatedTaskId: input.taskId,
       ...email,
     });
   } catch (err) {
-    logger.error({ err, taskId: input.taskId }, 'Comment notice to QI advisor failed');
+    logger.error({ err, taskId: input.taskId }, 'Comment notice to the QI inbox failed');
   }
 }
