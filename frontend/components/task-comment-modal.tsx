@@ -23,6 +23,7 @@ import type { QiAdvisingContent, QiAim, TaskRow } from '@/lib/types';
 import { TaskStatusPill } from './status-pill';
 import { QiAdvisingEditor } from './qi-advising-editor';
 import { QiSummaryDownload } from './qi-summary-download';
+import { NoteStamp } from './note-stamp';
 import { fmtDate, fmtPeriod, TASK_TYPE_LABEL } from '@/lib/format';
 import { advisingContentOf, cleanAdvisingContent } from '@/lib/qi-advising';
 
@@ -205,6 +206,7 @@ export function TaskCommentModal({
               placeholder="Add a comment for the CPCQC PM team…"
               className="w-full rounded-lg border border-cpcqc-purple-dark/20 px-3 py-2 text-sm focus:border-cpcqc-purple focus:outline-none focus:ring-2 focus:ring-cpcqc-purple/30"
             />
+            <NoteStamp task={task} prefix="Last changed" className="mt-1 text-xs text-cpcqc-purple-dark/60" />
           </label>
 
           {error && (

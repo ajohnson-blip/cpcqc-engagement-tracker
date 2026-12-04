@@ -1,7 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Download, FileText, FileSpreadsheet, Users, Copy, Check, Mail } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  ChevronDown,
+  Download,
+  FileText,
+  FileSpreadsheet,
+  Users,
+  Copy,
+  Check,
+  Mail,
+} from 'lucide-react';
 import { api, apiFetch } from '@/lib/api';
 import type {
   InitiativeHospitalsResponse,
@@ -152,6 +164,195 @@ export default function StaffReportsPage() {
 const CONTACT_INITIATIVES = ['all', 'TTT', 'SPARK', 'SOAR', 'NEST'] as const;
 type ContactInitiative = (typeof CONTACT_INITIATIVES)[number];
 
+// PMs asked to sort champions by role, e.g. to see every C-Suite Sponsor
+// together. Any column header sorts; a second click reverses it.
+type ContactSortKey = 'hospital' | 'initiative' | 'name' | 'role';
+type ContactSort = { key: ContactSortKey; dir: 'asc' | 'desc' };
+
+const contactField = (c: ChampionContact, key: ContactSortKey): string | null =>
+  key === 'hospital' ? c.hospital : key === 'initiative' ? c.initiativeCode : key === 'name' ? c.name : c.role;
+
+/**
+ * Sorted by the chosen column, ignoring case, so "L&D champion" sits with
+ * "L&D Champion". Blank values go last either way. Ties fall back to the
+ * server's own order: hospital, initiative, name.
+ */
+function sortContacts(contacts: ChampionContact[], sort: ContactSort): ChampionContact[] {
+  const cmp = (a: string | null, b: string | null) =>
+    (a ?? '').localeCompare(b ?? '', 'en', { sensitivity: 'base', numeric: true });
+  const blank = (v: string | null) => !v || !v.trim();
+  return [...contacts].sort((a, b) => {
+    const va = contactField(a, sort.key);
+    const vb = contactField(b, sort.key);
+    if (blank(va) !== blank(vb)) return blank(va) ? 1 : -1;
+    const primary = cmp(va, vb) * (sort.dir === 'asc' ? 1 : -1);
+    if (primary !== 0) return primary;
+    return (
+      cmp(a.hospital, b.hospital) ||
+      cmp(a.initiativeCode ?? '~', b.initiativeCode ?? '~') ||
+      cmp(a.name, b.name)
+    );
+  });
+}
+
+function SortHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+}: {
+  label: string;
+  sortKey: ContactSortKey;
+  sort: ContactSort;
+  onSort: (key: ContactSortKey) => void;
+}) {
+  const active = sort.key === sortKey;
+  const Icon = !active ? ArrowUpDown : sort.dir === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className="px-3 py-2"
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey)}
+        className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-cpcqc-purple ${
+          active ? 'text-cpcqc-purple-dark' : ''
+        }`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        <Icon size={12} aria-hidden className={active ? '' : 'opacity-40'} />
+      </button>
+    </th>
+  );
+}
+
+// The Roles filter narrows the list, and with it Copy emails and the CSV, to
+// the roles ticked, e.g. "C-Suite" and "C-Suite Sponsor" together; none
+// ticked means every role. Roles are typed by hand on enrollment forms, so
+// spellings that differ only in case or spacing ("L&D champion", "L&D
+// Champion") are one option, named by the commonest spelling.
+const NO_ROLE = '__none__';
+const roleKeyOf = (r: string | null) => (r ?? '').trim().toLowerCase() || NO_ROLE;
+
+function roleOptions(contacts: ChampionContact[]): Array<{ key: string; label: string; count: number }> {
+  const groups = new Map<string, Map<string, number>>();
+  for (const c of contacts) {
+    const key = roleKeyOf(c.role);
+    const spelling = (c.role ?? '').trim() || 'No role';
+    const g = groups.get(key) ?? new Map<string, number>();
+    g.set(spelling, (g.get(spelling) ?? 0) + 1);
+    groups.set(key, g);
+  }
+  return [...groups.entries()]
+    .map(([key, spellings]) => {
+      const ranked = [...spellings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      return { key, label: ranked[0]![0], count: ranked.reduce((n, [, c]) => n + c, 0) };
+    })
+    .sort((a, b) =>
+      a.key === NO_ROLE ? 1 : b.key === NO_ROLE ? -1 : a.label.localeCompare(b.label, 'en', { sensitivity: 'base' }),
+    );
+}
+
+type RoleOption = { key: string; label: string; count: number };
+
+/** "All roles", the one or two roles ticked, or how many. */
+function rolesSummary(picked: RoleOption[]): string {
+  if (picked.length === 0) return 'All roles';
+  if (picked.length <= 2) return picked.map((r) => r.label).join(' + ');
+  return `${picked.length} roles`;
+}
+
+/** A button that opens a checklist of roles; ticking several combines them. */
+function RolesFilter({
+  options,
+  picked,
+  onChange,
+  disabled,
+}: {
+  options: RoleOption[];
+  picked: string[];
+  onChange: (keys: string[]) => void;
+  disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  // Closes on a click outside it or Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  const chosen = options.filter((o) => picked.includes(o.key));
+  const toggle = (key: string) =>
+    onChange(picked.includes(key) ? picked.filter((k) => k !== key) : [...picked, key]);
+
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        disabled={disabled}
+        className={`inline-flex max-w-xs items-center gap-1.5 rounded-full border px-3 py-2 text-sm font-semibold disabled:opacity-50 ${
+          chosen.length > 0
+            ? 'border-cpcqc-purple bg-cpcqc-purple/10 text-cpcqc-purple-dark'
+            : 'border-cpcqc-purple-dark/20 bg-white text-cpcqc-purple-dark'
+        }`}
+      >
+        <span className="truncate">Roles: {rolesSummary(chosen)}</span>
+        <ChevronDown size={14} aria-hidden className="shrink-0" />
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-label="Roles"
+          className="absolute left-0 z-20 mt-2 max-h-80 w-72 overflow-auto rounded-xl bg-white p-2 shadow-lg ring-1 ring-cpcqc-purple-dark/10"
+        >
+          <div className="flex items-center justify-between px-2 py-1 text-xs">
+            <span className="font-bold uppercase tracking-wide text-cpcqc-purple-dark/60">
+              {chosen.length > 0 ? `${chosen.length} chosen` : 'All roles'}
+            </span>
+            {chosen.length > 0 && (
+              <button
+                type="button"
+                onClick={() => onChange([])}
+                className="font-bold uppercase tracking-wide text-cpcqc-purple hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {options.map((o) => (
+            <label
+              key={o.key}
+              className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm text-cpcqc-purple-dark hover:bg-cpcqc-cream"
+            >
+              <input type="checkbox" checked={picked.includes(o.key)} onChange={() => toggle(o.key)} />
+              <span className="flex-1">{o.label}</span>
+              <span className="text-xs text-cpcqc-purple-dark/50">{o.count}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function csvCell(v: string | null): string {
   const s = (v ?? '').replace(/"/g, '""');
   return /[",\n]/.test(s) ? `"${s}"` : s;
@@ -162,6 +363,28 @@ function ChampionContactsCard() {
   const [contacts, setContacts] = useState<ChampionContact[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [sort, setSort] = useState<ContactSort>({ key: 'hospital', dir: 'asc' });
+  /** roleKeyOf values ticked; none means every role. */
+  const [picked, setPicked] = useState<string[]>([]);
+  const sorted = useMemo(() => (contacts ? sortContacts(contacts, sort) : null), [contacts, sort]);
+  const roles = useMemo(() => (contacts ? roleOptions(contacts) : []), [contacts]);
+  const chosenRoles = roles.filter((r) => picked.includes(r.key));
+  // What the table shows, and what Copy emails and the CSV take.
+  const visible = useMemo(
+    () => (sorted && picked.length > 0 ? sorted.filter((c) => picked.includes(roleKeyOf(c.role))) : sorted),
+    [sorted, picked],
+  );
+
+  // Switching initiative keeps the roles ticked that it has, and drops the rest.
+  useEffect(() => {
+    if (!contacts) return;
+    const kept = picked.filter((k) => roles.some((r) => r.key === k));
+    if (kept.length !== picked.length) setPicked(kept);
+  }, [contacts, picked, roles]);
+
+  function changeSort(key: ContactSortKey) {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -180,16 +403,17 @@ function ChampionContactsCard() {
 
   // De-duped, non-empty emails — what you'd paste into a To/BCC field.
   const emails = Array.from(
-    new Set((contacts ?? []).map((c) => c.email?.trim()).filter((e): e is string => !!e).map((e) => e.toLowerCase())),
+    new Set((visible ?? []).map((c) => c.email?.trim()).filter((e): e is string => !!e).map((e) => e.toLowerCase())),
   );
-  const withEmail = (contacts ?? []).filter((c) => c.email?.trim()).length;
+  const withEmail = (visible ?? []).filter((c) => c.email?.trim()).length;
 
   function downloadCsv() {
-    if (!contacts) return;
+    if (!visible) return;
     const header = ['Hospital', 'Region', 'Initiative', 'Name', 'Role', 'Email', 'Phone'];
+    // What is shown, in the order shown: only the roles ticked, if any.
     const lines = [
       header.join(','),
-      ...contacts.map((c) =>
+      ...visible.map((c) =>
         [c.hospital, c.region, c.initiativeCode, c.name, c.role, c.email, c.phone]
           .map(csvCell)
           .join(','),
@@ -199,7 +423,14 @@ function ChampionContactsCard() {
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `cpcqc-champion-contacts-${initiative}.csv`;
+    const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const roleSlug =
+      chosenRoles.length === 0
+        ? ''
+        : chosenRoles.length <= 2
+          ? `-${chosenRoles.map((r) => slug(r.label)).join('-')}`
+          : `-${chosenRoles.length}-roles`;
+    a.download = `cpcqc-champion-contacts-${initiative}${roleSlug}.csv`;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => {
@@ -219,15 +450,17 @@ function ChampionContactsCard() {
   }
 
   return (
-    <section className="mt-10 overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-cpcqc-purple-dark/5">
-      <div className="h-1 w-full bg-cpcqc-teal-dark" />
+    // Not overflow-hidden, which would clip the Roles checklist when the list is
+    // short; the top bar rounds its own corners instead.
+    <section className="mt-10 rounded-2xl bg-white shadow-card ring-1 ring-cpcqc-purple-dark/5">
+      <div className="h-1 w-full rounded-t-2xl bg-cpcqc-teal-dark" />
       <div className="p-5">
         <h2 className="inline-flex items-center gap-2 font-rounded text-lg font-extrabold text-cpcqc-purple-dark">
           <Users size={18} aria-hidden /> Champion contacts
         </h2>
         <p className="mt-1 max-w-2xl text-sm text-cpcqc-purple-dark/70">
           The champion roster as a contact list — for emailing a cohort or building a mail
-          merge. Filter by initiative, then download a CSV or copy every email at once.
+          merge. Filter by initiative and role, then download a CSV or copy every email at once.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -248,9 +481,16 @@ function ChampionContactsCard() {
             ))}
           </div>
 
+          <RolesFilter
+            options={roles}
+            picked={picked}
+            onChange={setPicked}
+            disabled={!contacts || roles.length === 0}
+          />
+
           <button
             type="button"
-            disabled={!contacts || contacts.length === 0}
+            disabled={!visible || visible.length === 0}
             onClick={downloadCsv}
             className="inline-flex items-center gap-1.5 rounded-full bg-cpcqc-purple px-4 py-2 font-rounded text-sm font-bold uppercase tracking-wide text-white shadow-sm hover:bg-cpcqc-purple/90 disabled:opacity-50"
           >
@@ -282,22 +522,24 @@ function ChampionContactsCard() {
         ) : contacts ? (
           <>
             <p className="mt-4 text-xs font-semibold uppercase tracking-wide text-cpcqc-purple-dark/60">
-              {contacts.length} contact{contacts.length === 1 ? '' : 's'} · {withEmail} with email
+              {chosenRoles.length > 0 && visible
+                ? `${visible.length} of ${contacts.length} contacts · ${rolesSummary(chosenRoles)} · ${withEmail} with email`
+                : `${contacts.length} contact${contacts.length === 1 ? '' : 's'} · ${withEmail} with email`}
             </p>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-cpcqc-purple-dark/10">
               <table className="w-full text-left text-sm">
-                <thead className="sticky top-0 bg-cpcqc-cream/60 text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/70">
+                <thead className="sticky top-0 z-10 bg-cpcqc-cream text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/70">
                   <tr>
-                    <th className="px-3 py-2">Hospital</th>
-                    <th className="px-3 py-2">Initiative</th>
-                    <th className="px-3 py-2">Name</th>
-                    <th className="px-3 py-2">Role</th>
+                    <SortHeader label="Hospital" sortKey="hospital" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Initiative" sortKey="initiative" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Name" sortKey="name" sort={sort} onSort={changeSort} />
+                    <SortHeader label="Role" sortKey="role" sort={sort} onSort={changeSort} />
                     <th className="px-3 py-2">Email</th>
                     <th className="px-3 py-2">Phone</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {contacts.map((c, i) => (
+                  {(visible ?? []).map((c, i) => (
                     <tr key={i} className="border-t border-cpcqc-purple-dark/10">
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.hospital}</td>
                       <td className="px-3 py-2 text-cpcqc-purple-dark/80">{c.initiativeCode ?? '—'}</td>

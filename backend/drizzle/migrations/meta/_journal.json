@@ -243,8 +243,15 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1787500000010,
-      "tag": "0035_cha_snapshots",
+      "when": 1787500000011,
+      "tag": "0035_task_note_stamp",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1787500000012,
+      "tag": "0036_cha_snapshots",
       "breakpoints": true
     }
   ]

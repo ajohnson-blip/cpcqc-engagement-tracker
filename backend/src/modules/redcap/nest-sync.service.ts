@@ -54,6 +54,7 @@ import {
 } from './sync-overrides.js';
 import { statusSetByPerson } from './person-decisions.js';
 import { assertSyncEnabled } from './sync-gate.js';
+import { noteStamp } from '@/modules/tasks/task-comments.js';
 
 /** A prior PM override recorded in a task's payload, if any. */
 function readPriorOverride(
@@ -308,6 +309,7 @@ async function updateTaskInstance(
       outcome: patch.outcome,
       completedOn: toIsoDateOrNull(patch.completedOn),
       staffNote: patch.note,
+      ...noteStamp(ti.staffNote, patch.note, 'redcap-nest-sync', now),
       payload: patch.payload,
       updatedBy: 'redcap-nest-sync',
       updatedAt: now,

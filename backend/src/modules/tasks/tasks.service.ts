@@ -27,6 +27,8 @@ import {
   type ManageTaskBody,
 } from './tasks.schemas.js';
 import { qiAdvisingContentSchema, qiYearSummary } from './qi-advising.js';
+import { noteAuthorLabel, noteStamp, type NoteAuthor } from './task-comments.js';
+import { loadNoteAuthors, notifyAdvisorsOfComment } from './comment-notices.js';
 
 // -------- Reads --------
 
@@ -93,7 +95,8 @@ export async function listTasksForEnrollment(
     return futureYearEfComplete.get(r.programYear.year) === true;
   });
 
-  return filtered.map(shapeTaskRow);
+  const authors = await loadNoteAuthors(filtered.map((r) => r.task.staffNoteUpdatedBy));
+  return filtered.map((r) => shapeTaskRow(r, authors));
 }
 
 /**
@@ -103,12 +106,15 @@ export async function listTasksForEnrollment(
  * crashed any list/table component that expected nested stage / template
  * objects ("Cannot read properties of undefined (reading 'sequence')").
  */
-function shapeTaskRow(r: {
-  task: typeof schema.taskInstances.$inferSelect;
-  template: typeof schema.taskTemplates.$inferSelect;
-  stage: typeof schema.stages.$inferSelect;
-  programYear: typeof schema.programYears.$inferSelect;
-}) {
+function shapeTaskRow(
+  r: {
+    task: typeof schema.taskInstances.$inferSelect;
+    template: typeof schema.taskTemplates.$inferSelect;
+    stage: typeof schema.stages.$inferSelect;
+    programYear: typeof schema.programYears.$inferSelect;
+  },
+  noteAuthors: Map<string, NoteAuthor>,
+) {
   return {
     id: r.task.id,
     enrollmentId: r.task.enrollmentId,
@@ -129,9 +135,22 @@ function shapeTaskRow(r: {
     outcome: r.task.outcome,
     completedOn: r.task.completedOn,
     staffNote: r.task.staffNote,
+    ...noteFields(r.task, noteAuthors),
     attachmentUrl: r.task.attachmentUrl,
     payload: r.task.payload,
     updatedAt: r.task.updatedAt,
+  };
+}
+
+/** When the comment last changed and who changed it, for a TaskRow. */
+export function noteFields(
+  task: Pick<typeof schema.taskInstances.$inferSelect, 'staffNote' | 'staffNoteUpdatedAt' | 'staffNoteUpdatedBy'>,
+  noteAuthors: Map<string, NoteAuthor>,
+) {
+  const by = task.staffNote ? task.staffNoteUpdatedBy : null;
+  return {
+    staffNoteUpdatedAt: task.staffNote ? task.staffNoteUpdatedAt : null,
+    staffNoteBy: noteAuthorLabel(by, by ? noteAuthors.get(by) : undefined),
   };
 }
 
@@ -157,7 +176,8 @@ async function fetchShapedTaskRow(taskId: string) {
     .where(eq(schema.taskInstances.id, taskId))
     .limit(1);
   const first = rows[0];
-  return first ? shapeTaskRow(first) : null;
+  if (!first) return null;
+  return shapeTaskRow(first, await loadNoteAuthors([first.task.staffNoteUpdatedBy]));
 }
 
 export async function getTaskInstance(id: string, ctx: AuthContext) {
@@ -256,6 +276,7 @@ export async function manageTask(taskId: string, body: unknown, ctx: AuthContext
         // is why clearing the Notes field in the modal didn't persist.
         staffNote:
           parsed.staffNote !== undefined ? parsed.staffNote : task.staffNote,
+        ...noteStamp(task.staffNote, parsed.staffNote, ctx.userId, now),
         attachmentUrl: (validatedPayload?.['attachmentUrl'] as string | undefined) ?? task.attachmentUrl,
         updatedBy: ctx.userId,
         updatedAt: now,
@@ -389,7 +410,12 @@ export async function setTaskNote(
   await db.transaction(async (tx) => {
     await tx
       .update(schema.taskInstances)
-      .set({ staffNote: trimmed, updatedBy: ctx.userId, updatedAt: now })
+      .set({
+        staffNote: trimmed,
+        ...noteStamp(task.staffNote, trimmed, ctx.userId, now),
+        updatedBy: ctx.userId,
+        updatedAt: now,
+      })
       .where(eq(schema.taskInstances.id, taskId));
 
     await tx.insert(schema.auditLog).values({
@@ -403,6 +429,10 @@ export async function setTaskNote(
       note: trimmed,
     });
   });
+
+  // After the save, and not awaited: the hospital's save shouldn't wait on, or
+  // fail with, the email service. It logs its own failures.
+  void notifyAdvisorsOfComment({ taskId, comment: trimmed, previous: task.staffNote, ctx, at: now });
 
   return await fetchShapedTaskRow(taskId);
 }

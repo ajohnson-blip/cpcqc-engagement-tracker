@@ -79,6 +79,7 @@ import { assertSyncEnabled } from './sync-gate.js';
 import { tttCellsFromAssessments } from './cha-assessment.js';
 import { chaRunForSync } from './cha-snapshot.service.js';
 import { describeSource, type SyncDataSource } from './data-as-of.js';
+import { noteStamp } from '@/modules/tasks/task-comments.js';
 
 type TaskStatus = 'not_started' | 'current_activities' | 'complete' | 'needs_revision';
 type TaskOutcome = 'on_time' | 'late' | 'attended' | 'missed' | 'not_submitted' | null;
@@ -200,6 +201,7 @@ async function updateTaskInstance(
       outcome: patch.outcome,
       completedOn: toIsoDateOrNull(patch.completedOn),
       staffNote: patch.note,
+      ...noteStamp(ti.staffNote, patch.note, 'redcap-ttt-sync', now),
       payload: patch.payload,
       updatedBy: 'redcap-ttt-sync',
       updatedAt: now,

@@ -8,6 +8,7 @@ import type { QiAdvisingContent, QiAim, TaskRow, TaskStatus, TaskOutcome } from 
 import { advisingContentOf, cleanAdvisingContent } from '@/lib/qi-advising';
 import { QiAdvisingEditor } from './qi-advising-editor';
 import { QiSummaryDownload } from './qi-summary-download';
+import { NoteStamp } from './note-stamp';
 
 /**
  * Composite UI value combining task status + outcome. Each option maps to a
@@ -533,6 +534,7 @@ export function ManageTaskModal({
               onChange={(e) => setNotes(e.target.value)}
               className="modal-input"
             />
+            <NoteStamp task={task} prefix="Last changed" className="mt-1 text-xs text-cpcqc-purple-dark/60" />
           </Field>
 
           <Field label="Mark as">

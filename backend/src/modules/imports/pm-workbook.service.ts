@@ -28,6 +28,7 @@ import { db, schema } from '@/db/index.js';
 import { quarterOf } from '@/utils/period.js';
 import { computeCurrentStageForEnrollment } from '@/modules/stages/stage-resolver.js';
 import { parseAttendanceNote } from './attendance-note.js';
+import { noteStamp } from '@/modules/tasks/task-comments.js';
 
 export interface PmImportResult {
   dryRun: boolean;
@@ -202,6 +203,7 @@ async function updateTaskInstance(
       ...(patch.payload !== undefined && { payload: patch.payload }),
       ...(patch.attachmentUrl !== undefined && { attachmentUrl: patch.attachmentUrl }),
       ...(patch.staffNote !== undefined && { staffNote: patch.staffNote }),
+      ...noteStamp(ti.staffNote, patch.staffNote, 'pm-data-importer', now),
       updatedBy: 'pm-data-importer',
       updatedAt: now,
     })
