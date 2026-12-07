@@ -11,6 +11,7 @@ import { renderAnnualReportXlsx } from './reports-xlsx.js';
 import { computeEngagementMetrics } from './engagement-metrics.service.js';
 import { engagementNarrative } from './engagement-metrics.js';
 import { renderAnnualReportPdf } from './reports-pdf.js';
+import { accessReportYears, getAccessReport, renderAccessReportXlsx } from './redcap-access.service.js';
 
 const router = Router();
 
@@ -114,6 +115,23 @@ router.get('/champion-contacts', requireAuth, requireStaff, async (req, res) => 
     .parse(req.query.initiative || undefined);
   const contacts = await getChampionContacts(initiative);
   res.json({ initiative: initiative ?? null, contacts });
+});
+
+// Who each hospital's enrollment form asked CPCQC to give REDCap or QI
+// dashboard access, for the data team. Defaults to the newest year with forms;
+// `years` lists the others. ?format=xlsx downloads the workbook.
+router.get('/redcap-access', requireAuth, requireStaff, async (req, res) => {
+  const years = await accessReportYears();
+  const programYear = YearSchema.parse(req.query.programYear ?? years[0] ?? new Date().getUTCFullYear());
+  const format = z.enum(['json', 'xlsx']).default('json').parse(req.query.format || undefined);
+  const report = await getAccessReport(programYear);
+  const generatedAt = new Date();
+  if (format === 'xlsx') {
+    setDownloadHeaders(res, 'xlsx', `cpcqc-${programYear}-redcap-access-requests`);
+    res.send(await renderAccessReportXlsx(report, generatedAt));
+    return;
+  }
+  res.json({ ...report, years, generatedAt: generatedAt.toISOString() });
 });
 
 export default router;

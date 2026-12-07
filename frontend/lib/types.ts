@@ -179,6 +179,50 @@ export interface ChampionContactsResponse {
   contacts: ChampionContact[];
 }
 
+/** One person an enrollment form asked CPCQC to give REDCap or dashboard access. */
+export interface AccessPerson {
+  initiativeCode: string;
+  hospitalId: string;
+  hospitalName: string;
+  /** The hospital's data access group in that initiative's REDCap project. */
+  dag: string | null;
+  newToInitiative: boolean;
+  name: string;
+  title: string;
+  email: string;
+  roles: string[];
+  primary: boolean;
+  redcap: boolean;
+  dashboard: boolean;
+  formUpdatedAt: string;
+}
+
+/** One enrollment form's counts and anything for the data team to check. */
+export interface AccessHospital {
+  initiativeCode: string;
+  hospitalId: string;
+  hospitalName: string;
+  dag: string | null;
+  newToInitiative: boolean;
+  redcapRequests: number;
+  dashboardRequests: number;
+  /** A continuing Turning the Tide hospital's attestation: no team, nothing to grant. */
+  tttContinuation: boolean;
+  /** No DAG, no team, or no REDCap request. */
+  needsAttention: boolean;
+  notes: string[];
+  formUpdatedAt: string;
+}
+
+export interface AccessReportResponse {
+  programYear: number;
+  /** Program years with enrollment forms, newest first. */
+  years: number[];
+  generatedAt: string;
+  people: AccessPerson[];
+  hospitals: AccessHospital[];
+}
+
 export type NestSyncCategory =
   | 'counting'
   | 'complete_late'

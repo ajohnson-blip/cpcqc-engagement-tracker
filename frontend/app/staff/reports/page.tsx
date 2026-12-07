@@ -15,6 +15,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { api, apiFetch } from '@/lib/api';
+import { RedcapAccessCard } from '@/components/redcap-access-card';
 import type {
   InitiativeHospitalsResponse,
   ChampionContact,
@@ -152,6 +153,8 @@ export default function StaffReportsPage() {
       </div>
 
       <ChampionContactsCard />
+
+      <RedcapAccessCard />
 
       <p className="mt-8 max-w-2xl text-xs text-cpcqc-purple-dark/60">
         Reports compile data from the engagement tracker on demand. For the legal end-of-year
