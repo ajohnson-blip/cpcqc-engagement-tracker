@@ -22,6 +22,7 @@ import { HttpError } from '@/middleware/errors.js';
 import {
   cohortYears,
   computeDueDate,
+  dataSubmissionDueDate,
   computePeriodString,
   type TemplatePeriod,
 } from '@/utils/period.js';
@@ -184,6 +185,10 @@ export async function createEnrollment(input: CreateEnrollmentInput): Promise<Cr
               year,
             );
             dueOn = computeDueDate(template.period as TemplatePeriod, template.periodLabel, year);
+            // Data due dates follow CPCQC's deadline rule from 2027 on.
+            if (template.taskType === 'data_submission') {
+              dueOn = dataSubmissionDueDate(period) ?? dueOn;
+            }
           }
         } catch (err) {
           // Skip malformed template rows but log them; do not fail the whole enrollment

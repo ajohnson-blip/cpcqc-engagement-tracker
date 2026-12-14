@@ -9,6 +9,7 @@ import type { TaskRow, MyEnrollment } from '@/lib/types';
 import { TaskTable } from '@/components/task-table';
 import { QiAdvisingPanel } from '@/components/qi-advising-panel';
 import { RequirementStatusPill } from '@/components/status-pill';
+import { useProgramYears } from '@/lib/program-years';
 
 export default function EnrollmentDetailPage() {
   const params = useParams<{ id: string }>();
@@ -16,6 +17,7 @@ export default function EnrollmentDetailPage() {
   const [enrollment, setEnrollment] = useState<MyEnrollment | null>(null);
   const [tasks, setTasks] = useState<TaskRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const yearState = useProgramYears();
 
   useEffect(() => {
     let cancelled = false;
@@ -63,6 +65,15 @@ export default function EnrollmentDetailPage() {
   }
 
   const compliance = enrollment.currentProgramYear;
+  // While last year is being closed out, an enrollment that carries on into
+  // this year (Turning the Tide) shows a status for each open year.
+  const closedYears = yearState?.closed ?? [];
+  const openYears = enrollment.allProgramYears.filter(
+    (py) =>
+      !closedYears.includes(py.programYear) &&
+      py.programYear <= (yearState?.calendarYear ?? compliance?.programYear ?? 0),
+  );
+  const shownYears = openYears.length > 1 ? openYears : compliance ? [compliance] : [];
 
   return (
     <div>
@@ -94,14 +105,18 @@ export default function EnrollmentDetailPage() {
               </p>
             )}
           </div>
-          {compliance && (
-            <div className="text-right">
-              <p className="text-xs uppercase tracking-wide text-cpcqc-purple-dark/60">
-                Program year {compliance.programYear}
-              </p>
-              <div className="mt-1">
-                <RequirementStatusPill status={compliance.result.overall} />
-              </div>
+          {shownYears.length > 0 && (
+            <div className="flex gap-6">
+              {shownYears.map((py) => (
+                <div key={py.programYear} className="text-right">
+                  <p className="text-xs uppercase tracking-wide text-cpcqc-purple-dark/60">
+                    Program year {py.programYear}
+                  </p>
+                  <div className="mt-1">
+                    <RequirementStatusPill status={py.result.overall} />
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>

@@ -1184,3 +1184,15 @@ export const chaSnapshotRuns = pgTable(
     latestIdx: index('cha_snapshot_runs_latest_idx').on(t.program, t.programYear, t.generatedAt),
   }),
 );
+
+/**
+ * Program years a CPCQC admin has closed out (see utils/program-year.ts). An
+ * ended year stays open, judged as of Dec 31, until it has a row here.
+ */
+export const programYearCloseouts = pgTable('program_year_closeouts', {
+  programYear: integer('program_year').primaryKey(),
+  closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+  closedByUserId: text('closed_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  /** How many of the year's tasks were still open when it was closed. */
+  openTasksAtClose: integer('open_tasks_at_close').notNull().default(0),
+});

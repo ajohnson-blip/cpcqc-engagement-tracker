@@ -9,8 +9,6 @@
  * of DB/IO imports so they can be unit-tested without a database.
  */
 
-import { currentProgramYear } from '../../utils/program-year.js';
-
 export type RollupEnrollmentStatus =
   | 'eligible_to_enroll'
   | 'enrolled'
@@ -24,11 +22,11 @@ export interface RollupEnrollment {
 }
 
 /**
- * Program years run Jan 1 → Dec 31; this is the start of the current program
- * year, which stays the old year through January (see utils/program-year.ts).
+ * Program years run Jan 1 → Dec 31; this is the start of the year containing
+ * asOf. Callers that know the year on screen pass it instead.
  */
 function currentProgramYearStart(asOf: Date): number {
-  return Date.UTC(currentProgramYear(asOf), 0, 1);
+  return Date.UTC(asOf.getUTCFullYear(), 0, 1);
 }
 
 /**

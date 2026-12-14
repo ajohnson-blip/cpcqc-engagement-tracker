@@ -88,6 +88,12 @@ export interface EvaluationContext {
   /** Today (or as-of date) for pace calculations. */
   asOf: Date;
   /**
+   * Whether a CPCQC admin has closed this year out. Until then an ended year
+   * is judged as it stood on Dec 31 and nothing turns "not met" (see
+   * utils/program-year.ts); closing makes its results final.
+   */
+  yearClosed?: boolean;
+  /**
    * Quarter labels (e.g. ['Q1','Q2']) of the QI advising sessions actually
    * completed. When provided, advising is evaluated SLOT-BASED (a missed
    * specific quarter flags at_risk even if a later one was done early). When
@@ -194,9 +200,12 @@ export function evaluateProgramYear(
   progress: ProgramYearProgress,
   given: EvaluationContext,
 ): ProgramYearCompliance {
-  // During close-out (January, while December data comes in) the year is
-  // judged as it stood on Dec 31; it becomes final on Feb 1. See program-year.ts.
-  const ctx: EvaluationContext = { ...given, asOf: judgedAsOf(given.programYear, given.asOf) };
+  // Until the year is closed out (December data comes in during January) an
+  // ended year is judged as it stood on Dec 31. See utils/program-year.ts.
+  const ctx: EvaluationContext = {
+    ...given,
+    asOf: judgedAsOf(given.programYear, given.asOf, given.yearClosed ?? false),
+  };
   const yearFraction = yearProgressFraction(ctx.programYear, ctx.asOf);
   const yearEnded = yearFraction >= 1;
 

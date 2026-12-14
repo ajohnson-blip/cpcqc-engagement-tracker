@@ -1,5 +1,7 @@
 'use client';
 
+import { useProgramYears } from '@/lib/program-years';
+
 /**
  * The year switch on staff screens: one program year at a time, so a hospital
  * in both a 2026 and a 2027 cohort isn't listed twice. Shows nothing until
@@ -9,23 +11,29 @@ export function ProgramYearSwitch({
   years,
   value,
   current,
+  closed,
   onChange,
 }: {
   years: number[];
   /** The year on screen. */
   value: number;
-  /** The tracker's current year (the default). */
+  /** The tracker's current year (the default): the oldest one not closed out. */
   current: number;
+  /** Years closed out. */
+  closed: number[];
   onChange: (year: number) => void;
 }) {
+  const state = useProgramYears();
   if (years.length < 2) return null;
-  const note =
-    value < current
-      ? `${value} is closed; its results are final.`
-      : value > current
-        ? `${value} becomes the default on Feb 1, once ${current}'s December data is in.`
-        : years.some((y) => y > current)
-          ? `${current} stays the default until Feb 1 while its December data comes in.`
+  const now = state?.calendarYear ?? current;
+  const note = closed.includes(value)
+    ? `${value} is closed out; its results are final.`
+    : value < now
+      ? `${value} has ended. It stays open, and its late work still counts, until CPCQC closes it out.`
+      : value > now
+        ? `${value} starts Jan 1, ${value}.`
+        : value > current
+          ? `${value} runs alongside ${current} until ${current} is closed out.`
           : null;
   return (
     <div className="flex flex-col items-start gap-1 sm:items-end">

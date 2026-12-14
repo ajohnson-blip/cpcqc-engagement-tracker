@@ -10,7 +10,7 @@
  * each enrollment's meeting task complete). Future enhancement: auto-propagate
  * to all of the hospital's active enrollments when one is marked.
  */
-import { currentProgramYear } from '@/utils/program-year.js';
+import { getClosedYears } from '@/modules/program-years/program-years.service.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, schema } from '@/db/index.js';
 import { HttpError } from '@/middleware/errors.js';
@@ -119,9 +119,11 @@ export async function evaluateProgramYearById(
     hraSchedule: py.hraSchedule ?? null,
   };
 
+  const closedYears = await getClosedYears();
   const result = evaluateProgramYear(thresholds, progress, {
     programYear: py.year,
     asOf,
+    yearClosed: closedYears.has(py.year),
     advisingQuartersDone: [...(quartersByType.get('qi_advising') ?? [])],
     meetingQuartersDone: [...(quartersByType.get('meeting_attendance') ?? [])],
   });
@@ -160,15 +162,15 @@ export async function evaluateEnrollment(
 }
 
 /**
- * Picks the "current" program year for an enrollment, with sensible fallbacks.
- * The current year follows the tracker's switch rule (the old year stays
- * current through January; see utils/program-year.ts), or the year a staff
- * screen asked for. Used for dashboard at-a-glance displays.
+ * Picks the given program year's result for an enrollment, with sensible
+ * fallbacks. The year is the tracker's current one (the oldest year not yet
+ * closed out; see program-years.service.ts) or one a staff screen asked for.
+ * Used for dashboard at-a-glance displays.
  */
 export function pickCurrentProgramYear(
   results: ComplianceForProgramYear[],
-  asOf: Date = new Date(),
-  year: number = currentProgramYear(asOf),
+  _asOf: Date,
+  year: number,
 ): ComplianceForProgramYear | null {
   if (results.length === 0) return null;
   const currentYear = year;

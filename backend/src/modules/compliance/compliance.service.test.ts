@@ -46,8 +46,13 @@ const enrolled = (overrides: Partial<ProgramYearProgress> = {}): ProgramYearProg
 const earlyInYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-02-15T12:00:00Z') });
 const midYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-07-01T12:00:00Z') });
 const lateInYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-11-15T12:00:00Z') });
-// After the year is final (Feb 1). During January the year is still in close-out.
-const afterYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2027-02-15T12:00:00Z') });
+// After the year has been closed out, so its results are final. Until then an
+// ended year is still in close-out (see 'Close-out' below).
+const afterYear = (): EvaluationContext => ({
+  programYear: 2026,
+  asOf: new Date('2027-02-15T12:00:00Z'),
+  yearClosed: true,
+});
 const closeOut = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2027-01-15T12:00:00Z') });
 
 describe('yearProgressFraction', () => {
@@ -391,6 +396,7 @@ describe('slot-based quarterly milestones', () => {
       evaluateProgramYear(activeThresholds, enrolled({ advisingCompleted: 4 }), {
         programYear: 2026,
         asOf: new Date('2027-02-15T12:00:00Z'),
+        yearClosed: true,
         advisingQuartersDone: ['Q1', 'Q2', 'Q3', 'Q4'],
       }).advising.status,
     ).toBe('met');
@@ -398,6 +404,7 @@ describe('slot-based quarterly milestones', () => {
       evaluateProgramYear(activeThresholds, enrolled({ advisingCompleted: 3 }), {
         programYear: 2026,
         asOf: new Date('2027-02-15T12:00:00Z'),
+        yearClosed: true,
         advisingQuartersDone: ['Q1', 'Q2', 'Q3'],
       }).advising.status,
     ).toBe('not_met');
@@ -422,7 +429,7 @@ describe('slot-based quarterly milestones', () => {
   });
 });
 
-describe('January close-out', () => {
+describe('Close-out', () => {
   // 8 of 9 data submissions on Jan 15: December data isn't due until Jan 8–22,
   // so the year isn't over for this hospital yet.
   const shortOnData = enrolled({
@@ -432,7 +439,7 @@ describe('January close-out', () => {
     assessmentsCompleted: 2,
   });
 
-  it('does not mark a requirement not met before the year is final', () => {
+  it('does not mark a requirement not met before the year is closed out', () => {
     const r = evaluateProgramYear(activeThresholds, shortOnData, closeOut());
     expect(r.dataSubmissions.status).not.toBe('not_met');
     expect(r.overall).not.toBe('not_met');
@@ -447,11 +454,16 @@ describe('January close-out', () => {
     expect(jan).toEqual(dec31);
   });
 
-  it('marks it not met once the year is final on Feb 1', () => {
+  it('stays provisional for as long as the year is open', () => {
     const r = evaluateProgramYear(activeThresholds, shortOnData, {
       programYear: 2026,
-      asOf: new Date('2027-02-01T07:00:00Z'),
+      asOf: new Date('2027-04-01T12:00:00Z'),
     });
+    expect(r.dataSubmissions.status).not.toBe('not_met');
+  });
+
+  it('marks it not met once the year is closed out', () => {
+    const r = evaluateProgramYear(activeThresholds, shortOnData, { ...closeOut(), yearClosed: true });
     expect(r.dataSubmissions.status).toBe('not_met');
   });
 

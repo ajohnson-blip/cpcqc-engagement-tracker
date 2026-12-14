@@ -108,6 +108,33 @@ export function computeDueDate(
   }
 }
 
+/** First program year whose data is due on the 3rd Friday rule below. */
+export const THIRD_FRIDAY_DATA_RULE_FROM = 2027;
+
+/** The 3rd Friday of a month (1-12), as YYYY-MM-DD. */
+export function thirdFriday(year: number, month: number): string {
+  const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay(); // 0 = Sunday
+  const firstFriday = 1 + ((5 - firstDow + 7) % 7);
+  return `${year}-${pad2(month)}-${pad2(firstFriday + 14)}`;
+}
+
+/**
+ * From 2027, every initiative's data is due the 3rd Friday of the month after
+ * the month or quarter it covers: January 2027 data on Feb 19, SPARK's Q1 on
+ * Apr 16, December 2027 data on Jan 21, 2028. Takes a task period (YYYY-MM or
+ * YYYY-Qn); null for any other period, or a year before the rule.
+ */
+export function dataSubmissionDueDate(period: string): string | null {
+  const monthly = /^(\d{4})-(\d{2})$/.exec(period);
+  const quarterly = /^(\d{4})-Q([1-4])$/.exec(period);
+  const match = monthly ?? quarterly;
+  if (!match) return null;
+  const year = Number(match[1]);
+  if (year < THIRD_FRIDAY_DATA_RULE_FROM) return null;
+  const lastMonth = monthly ? Number(match[2]) : Number(match[2]) * 3;
+  return lastMonth === 12 ? thirdFriday(year + 1, 1) : thirdFriday(year, lastMonth + 1);
+}
+
 /** Quarter number (1-4) of a given date — useful for compliance evaluators. */
 export function quarterOf(date: Date): 1 | 2 | 3 | 4 {
   const m = date.getUTCMonth() + 1;

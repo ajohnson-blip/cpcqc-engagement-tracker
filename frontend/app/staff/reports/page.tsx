@@ -1,6 +1,6 @@
 'use client';
 
-import { currentProgramYear } from '@/lib/program-year';
+import { useProgramYears } from '@/lib/program-years';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -38,8 +38,13 @@ interface HospitalLite {
 }
 
 export default function StaffReportsPage() {
-  const currentYear = currentProgramYear();
-  const [programYear, setProgramYear] = useState(Math.max(currentYear, EARLIEST_PROGRAM_YEAR));
+  // Opens on the tracker's current year (the oldest not closed out) once known.
+  const yearState = useProgramYears();
+  const currentYear =
+    yearState?.calendarYear ??
+    Number(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Denver' }).slice(0, 4));
+  const [picked, setProgramYear] = useState<number | null>(null);
+  const programYear = Math.max(picked ?? yearState?.current ?? currentYear, EARLIEST_PROGRAM_YEAR);
   const [hospitals, setHospitals] = useState<HospitalLite[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('');
 

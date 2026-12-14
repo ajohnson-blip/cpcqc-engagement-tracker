@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computePeriodString, computeDueDate, quarterOf } from './period.js';
+import {
+  computePeriodString,
+  computeDueDate,
+  dataSubmissionDueDate,
+  quarterOf,
+  thirdFriday,
+} from './period.js';
 
 describe('computePeriodString', () => {
   it('annual/once produces a yearly period', () => {
@@ -44,5 +50,26 @@ describe('quarterOf', () => {
     expect(quarterOf(new Date('2026-04-01T00:00:00Z'))).toBe(2);
     expect(quarterOf(new Date('2026-07-31T00:00:00Z'))).toBe(3);
     expect(quarterOf(new Date('2026-12-31T00:00:00Z'))).toBe(4);
+  });
+});
+
+describe('2027 data due dates: 3rd Friday of the following month', () => {
+  it('finds the 3rd Friday', () => {
+    expect(thirdFriday(2027, 2)).toBe('2027-02-19');
+    expect(thirdFriday(2027, 1)).toBe('2027-01-15'); // Jan 1, 2027 is a Friday
+    expect(thirdFriday(2026, 7)).toBe('2026-07-17'); // matches 2026 Turning the Tide
+  });
+
+  it('dates monthly and quarterly data from 2027', () => {
+    expect(dataSubmissionDueDate('2027-01')).toBe('2027-02-19');
+    expect(dataSubmissionDueDate('2027-06')).toBe('2027-07-16');
+    expect(dataSubmissionDueDate('2027-12')).toBe('2028-01-21');
+    expect(dataSubmissionDueDate('2027-Q1')).toBe('2027-04-16');
+    expect(dataSubmissionDueDate('2027-Q4')).toBe('2028-01-21');
+  });
+
+  it('leaves 2026 and other periods alone', () => {
+    expect(dataSubmissionDueDate('2026-12')).toBeNull();
+    expect(dataSubmissionDueDate('2027-annual')).toBeNull();
   });
 });

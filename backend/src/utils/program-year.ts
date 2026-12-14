@@ -1,53 +1,49 @@
 /**
- * When the tracker moves from one program year to the next.
+ * How the tracker handles more than one program year at a time.
  *
  * Program years run Jan 1 – Dec 31, but a year isn't done on Dec 31: its
- * December data is due in January (the last deadline, Turning the Tide's, is
- * around Jan 22). So the tracker keeps the old year as the default through
- * January and switches on Feb 1, Mountain time. Until then the old year is
- * judged as it stood on Dec 31, so nobody shows "not met" for December work
- * that isn't due yet; its results become final on Feb 1.
+ * December data is due in January, and CPCQC reports it to CDPHE only once
+ * every task is settled. Meanwhile the next year's cohorts start (onboarding
+ * in early January). So both years run side by side, and an ended year stays
+ * OPEN until a CPCQC admin closes it out (program_year_closeouts):
  *
- * The frontend mirrors this rule in frontend/lib/program-year.ts.
+ *   - An open year that has ended is judged as it stood on Dec 31, so nobody
+ *     shows "not met" for December work that is still coming in.
+ *   - Closing it makes its results final.
+ *   - Staff screens default to the oldest open year that has started (2026
+ *     until it's closed out, then 2027) and offer a switch to the others.
+ *
+ * These are the pure rules; program-years.service.ts reads the closed years.
  */
 
-/** The month (1-12) on whose 1st the new program year becomes current. */
-export const PROGRAM_YEAR_SWITCH_MONTH = 2;
-
-/** Hours Colorado is behind UTC in February (MST; no daylight saving then). */
-const MOUNTAIN_FEB_OFFSET_HOURS = 7;
-
-/** YYYY-MM-DD in Colorado for the given instant. */
-function coloradoDate(asOf: Date): { year: number; month: number } {
-  const day = asOf.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
-  return { year: Number(day.slice(0, 4)), month: Number(day.slice(5, 7)) };
-}
-
-/** The program year the tracker treats as current: 2026 through Jan 31, 2027. */
-export function currentProgramYear(asOf: Date = new Date()): number {
-  const { year, month } = coloradoDate(asOf);
-  return month < PROGRAM_YEAR_SWITCH_MONTH ? year - 1 : year;
-}
-
-/** The instant a program year's results become final: the switch day, midnight Mountain time. */
-export function programYearFinalAt(programYear: number): Date {
-  return new Date(
-    Date.UTC(programYear + 1, PROGRAM_YEAR_SWITCH_MONTH - 1, 1, MOUNTAIN_FEB_OFFSET_HOURS),
-  );
+/** The calendar year in Colorado at the given instant. */
+export function calendarYear(asOf: Date = new Date()): number {
+  return Number(asOf.toLocaleDateString('en-CA', { timeZone: 'America/Denver' }).slice(0, 4));
 }
 
 /**
- * The moment a program year is judged at. During close-out (after Dec 31,
- * before the year is final) that is the year's last millisecond, so December
- * items still count as open; otherwise it's asOf unchanged.
+ * The program year staff screens open on: the oldest year that has started and
+ * isn't closed. With nothing open, the calendar year.
  */
-export function judgedAsOf(programYear: number, asOf: Date): Date {
+export function defaultProgramYear(
+  years: readonly number[],
+  closed: ReadonlySet<number>,
+  asOf: Date = new Date(),
+): number {
+  const now = calendarYear(asOf);
+  const open = years.filter((y) => y <= now && !closed.has(y)).sort((a, b) => a - b);
+  return open[0] ?? now;
+}
+
+/**
+ * The moment a program year is judged at. Once the year has ended and until it
+ * is closed out, that is the year's last millisecond (so December items still
+ * count as open); otherwise asOf unchanged.
+ */
+export function judgedAsOf(programYear: number, asOf: Date, closed: boolean): Date {
+  if (closed) return asOf;
   const yearEnd = Date.UTC(programYear + 1, 0, 1);
-  const t = asOf.getTime();
-  if (t >= yearEnd && t < programYearFinalAt(programYear).getTime()) {
-    return new Date(yearEnd - 1);
-  }
-  return asOf;
+  return asOf.getTime() >= yearEnd ? new Date(yearEnd - 1) : asOf;
 }
 
 /** Whether a cohort's dates cover the given program year. */

@@ -9,7 +9,6 @@ import type { InitiativeHospitalsResponse } from '@/lib/types';
 import { RequirementStatusPill } from '@/components/status-pill';
 import { HraChecklistCard } from '@/components/hra-checklist-card';
 import { ProgramYearSwitch } from '@/components/program-year-switch';
-import { currentProgramYear } from '@/lib/program-year';
 
 const INITIATIVES = ['TTT', 'SPARK', 'SOAR', 'NEST'] as const;
 
@@ -32,13 +31,13 @@ export default function InitiativeHospitalsPage() {
   const [track, setTrack] = useState<'' | 'active' | 'sustainability'>('');
   const [sort, setSort] = useState<'compliance' | 'name'>('compliance');
   const [search, setSearch] = useState('');
-  const current = currentProgramYear();
-  const [programYear, setProgramYear] = useState(current);
+  // null: the server's default, the oldest year not yet closed out.
+  const [programYear, setProgramYear] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     const qs = new URLSearchParams();
-    qs.set('programYear', String(programYear));
+    if (programYear !== null) qs.set('programYear', String(programYear));
     if (track) qs.set('track', track);
     qs.set('sort', sort);
     if (search.trim()) qs.set('search', search.trim());
@@ -100,7 +99,8 @@ export default function InitiativeHospitalsPage() {
             <ProgramYearSwitch
               years={data.years}
               value={data.programYear}
-              current={current}
+              current={data.currentProgramYear}
+              closed={data.closedYears}
               onChange={setProgramYear}
             />
           )}

@@ -253,6 +253,13 @@
       "when": 1787500000012,
       "tag": "0036_cha_snapshots",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1787500000013,
+      "tag": "0037_program_year_closeouts",
+      "breakpoints": true
     }
   ]
 }

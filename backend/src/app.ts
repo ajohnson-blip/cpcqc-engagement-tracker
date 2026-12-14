@@ -24,6 +24,10 @@ import chaIngestRoutes, { CHA_INGEST_PATH } from '@/modules/redcap/cha-ingest.ro
 import chaFreshnessRoutes, { CHA_FRESHNESS_PATH } from '@/modules/redcap/cha-freshness.routes.js';
 import issueReportsRoutes from '@/modules/issue-reports/issue-reports.routes.js';
 import {
+  programYearsRoutes,
+  staffProgramYearsRoutes,
+} from '@/modules/program-years/program-years.routes.js';
+import {
   portalAnnualInterestRouter,
   staffAnnualInterestRouter,
 } from '@/modules/annual-interest-forms/annual-interest-forms.routes.js';
@@ -68,6 +72,9 @@ export function createApp() {
   app.use('/me', meRoutes);
   // CPCQC staff accounts, admin only. Ahead of /staff so nothing there shadows it.
   app.use('/staff/team', staffAccountsRoutes);
+  // Open and closed program years; closing one out (admin). Same reason.
+  app.use('/program-years', programYearsRoutes);
+  app.use('/staff/program-years', staffProgramYearsRoutes);
   app.use('/staff', staffRoutes);
   // /staff/imports handles xlsx uploads with a route-scoped raw body parser;
   // the global json() parser above ignores non-JSON content types so they

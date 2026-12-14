@@ -25,6 +25,7 @@ import { and, eq } from 'drizzle-orm';
 import { db, schema, pool } from '../src/db/index.js';
 import {
   computeDueDate,
+  dataSubmissionDueDate,
   computePeriodString,
   type TemplatePeriod,
 } from '../src/utils/period.js';
@@ -127,6 +128,10 @@ async function main() {
               py.year,
             );
             dueOn = computeDueDate(template.period as TemplatePeriod, template.periodLabel, py.year);
+            // Data due dates follow CPCQC's deadline rule from 2027 on.
+            if (template.taskType === 'data_submission') {
+              dueOn = dataSubmissionDueDate(period) ?? dueOn;
+            }
           }
         } catch {
           stats.skippedMalformedTemplate += 1;

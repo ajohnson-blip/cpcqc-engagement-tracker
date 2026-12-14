@@ -11,7 +11,7 @@ import type {
 } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { EnrollmentCard } from '@/components/enrollment-card';
-import { currentProgramYear } from '@/lib/program-year';
+import { useProgramYears } from '@/lib/program-years';
 import { DataToolsCard } from '@/components/data-tools-card';
 import { daysUntilUtc, closesInLabel } from '@/lib/format';
 
@@ -41,6 +41,7 @@ export default function PortalHomePage() {
   const hq = activeHospitalId ? `&hospitalId=${activeHospitalId}` : '';
   const [enrollments, setEnrollments] = useState<MyEnrollment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const yearState = useProgramYears();
   const [interestWindow, setInterestWindow] = useState<EnrollmentWindowResponse | null>(null);
   const [interestSubmission, setInterestSubmission] = useState<AnnualInterestForm | null>(null);
   // Per-tab dismissal of the interest banner — soft "I saw it" rather than a
@@ -90,14 +91,14 @@ export default function PortalHomePage() {
     };
   }, [activeHospitalId, hq]);
 
-  // An enrollment whose program years all came before the current one (2026
-  // through January, then 2027) is closed: its card folds into "Past years" so
-  // this year's work comes first, and stays readable there.
-  const current = currentProgramYear();
+  // An enrollment whose program years have all been closed out by CPCQC folds
+  // into "Past years" so open work comes first, and stays readable there.
+  // Until then last year's card shows in full beside this year's.
+  const closedYears = yearState?.closed ?? [];
   const isClosed = (e: MyEnrollment) =>
     e.allProgramYears.length > 0
-      ? e.allProgramYears.every((py) => py.programYear < current)
-      : !!e.cohort && new Date(e.cohort.endDate).getUTCFullYear() < current;
+      ? e.allProgramYears.every((py) => closedYears.includes(py.programYear))
+      : !!e.cohort && closedYears.includes(new Date(e.cohort.endDate).getUTCFullYear());
   const openEnrollments = (enrollments ?? []).filter((e) => !isClosed(e));
   const closedEnrollments = (enrollments ?? []).filter(isClosed);
 

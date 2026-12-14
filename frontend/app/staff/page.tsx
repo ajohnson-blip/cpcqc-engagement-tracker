@@ -7,26 +7,31 @@ import { api } from '@/lib/api';
 import type { StaffOverviewResponse } from '@/lib/types';
 import { RequirementStatusPill } from '@/components/status-pill';
 import { fmtDate } from '@/lib/format';
-import { currentProgramYear } from '@/lib/program-year';
+import { useProgramYears } from '@/lib/program-years';
 import { ProgramYearSwitch } from '@/components/program-year-switch';
+import { ProgramYearCloseoutCard } from '@/components/program-year-closeout';
 
 export default function StaffOverviewPage() {
   const [data, setData] = useState<StaffOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const current = currentProgramYear();
-  const [programYear, setProgramYear] = useState(current);
+  // null: the server's default, the oldest year not yet closed out.
+  const [programYear, setProgramYear] = useState<number | null>(null);
+  const [reload, setReload] = useState(0);
+  const yearState = useProgramYears();
 
   useEffect(() => {
     let cancelled = false;
     setData(null);
     api
-      .get<StaffOverviewResponse>(`/staff/overview?programYear=${programYear}`)
+      .get<StaffOverviewResponse>(
+        `/staff/overview${programYear === null ? '' : `?programYear=${programYear}`}`,
+      )
       .then((d) => !cancelled && setData(d))
       .catch((err: Error) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, [programYear]);
+  }, [programYear, reload]);
 
   if (error) {
     return (
@@ -59,10 +64,30 @@ export default function StaffOverviewPage() {
         <ProgramYearSwitch
           years={data.years}
           value={data.programYear}
-          current={current}
+          current={data.currentProgramYear}
+          closed={data.closedYears}
           onChange={setProgramYear}
         />
       </header>
+
+      {/* An ended year stays open until an admin closes it out; once closed,
+          a note says so when that year is on screen. */}
+      {data.years
+        .filter(
+          (y) =>
+            (yearState !== null && y < yearState.calendarYear && !data.closedYears.includes(y)) ||
+            (y === data.programYear && data.closedYears.includes(y)),
+        )
+        .map((y) => (
+          <ProgramYearCloseoutCard
+            key={`${y}-${reload}`}
+            programYear={y}
+            onChanged={() => {
+              setProgramYear(null);
+              setReload((n) => n + 1);
+            }}
+          />
+        ))}
 
       {/* Totals strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

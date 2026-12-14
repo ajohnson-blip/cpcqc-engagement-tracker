@@ -10,7 +10,8 @@
  *   Aggregated task list across all the user's enrollments, sortable by due date
  *   and filterable by status. Powers the hospital's "things to do" view.
  */
-import { cohortCoversYear, currentProgramYear } from '@/utils/program-year.js';
+import { cohortCoversYear } from '@/utils/program-year.js';
+import { getProgramYearState } from '@/modules/program-years/program-years.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -95,6 +96,7 @@ router.get('/enrollments', requireAuth, async (req, res) => {
       ),
     );
   const today = new Date().toISOString().slice(0, 10);
+  const yearState = await getProgramYearState();
 
   const out = await Promise.all(
     enrollments.map(async (e) => {
@@ -103,7 +105,7 @@ router.get('/enrollments', requireAuth, async (req, res) => {
       const initiative = cohort ? initiativeById.get(cohort.initiativeId) : null;
       const stage = e.currentStageId ? stageById.get(e.currentStageId) : null;
       const compliance = await evaluateEnrollment(e.id);
-      const current = pickCurrentProgramYear(compliance);
+      const current = pickCurrentProgramYear(compliance, new Date(), yearState.current);
 
       // Attach a cohort benchmark for the current program year so the portal
       // can show "vs peers" comparisons. Privacy: aggregate counts only.
@@ -229,7 +231,7 @@ router.get('/rollup', requireAuth, async (req, res) => {
   // current and a withdrawn enrollment.
   // Only the current program year's cohorts, so a hospital in both a 2026 and
   // a 2027 cohort of one initiative shows once (see utils/program-year.ts).
-  const programYear = currentProgramYear(asOf);
+  const programYear = (await getProgramYearState(asOf)).current;
   const enrollments = dedupeWithdrawnDuplicates(
     selectOverviewRollup(
       allEnrollments.filter((e) => {

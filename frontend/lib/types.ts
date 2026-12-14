@@ -744,6 +744,9 @@ export interface StaffOverviewResponse {
   programYear: number;
   /** Every program year a cohort covers, for the year switch. */
   years: number[];
+  /** The tracker's default year: the oldest one not closed out. */
+  currentProgramYear: number;
+  closedYears: number[];
   initiatives: StaffOverviewInitiative[];
   needsAttention: NeedsAttentionRow[];
   pendingInterestForms: PendingInterestForm[];
@@ -765,6 +768,8 @@ export interface HospitalSummary {
 export interface InitiativeHospitalsResponse {
   programYear: number;
   years: number[];
+  currentProgramYear: number;
+  closedYears: number[];
   initiative: {
     id: string;
     code: string;
@@ -1391,4 +1396,13 @@ export type HraSet = 'on_time' | 'late' | 'not_submitted' | 'not_started';
 export interface HraSaveResult {
   saved: number;
   failed: Array<{ hospital: string; error: string }>;
+}
+
+/** GET /staff/program-years/:year/closeout */
+export interface ProgramYearCloseout {
+  programYear: number;
+  ended: boolean;
+  closed: { closedAt: string; closedBy: string | null; openTasksAtClose: number } | null;
+  openTasks: Array<{ initiativeCode: string; open: number; pastDue: number }>;
+  totalOpen: number;
 }

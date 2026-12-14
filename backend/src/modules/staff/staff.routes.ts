@@ -23,7 +23,8 @@
  *   The HRA checklist: an initiative's readiness assessments for a quarter,
  *   recorded in one pass (hra-checklist.service.ts).
  */
-import { cohortCoversYear, coveredYears, currentProgramYear } from '@/utils/program-year.js';
+import { cohortCoversYear, coveredYears } from '@/utils/program-year.js';
+import { getProgramYearState } from '@/modules/program-years/program-years.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { v4 as uuid } from 'uuid';
@@ -106,10 +107,11 @@ router.get('/overview', requireAuth, requireStaff, async (req, res) => {
   const cohorts = await db.select().from(schema.cohorts);
   const cohortById = new Map(cohorts.map((c) => [c.id, c]));
   // One program year at a time, so a hospital in both a 2026 and a 2027 cohort
-  // isn't counted twice. Defaults to the current year (the old year through
-  // January); `years` lists every year a cohort covers, for the year switch.
+  // isn't counted twice. Defaults to the current year (the oldest one not yet
+  // closed out); `years` lists every year a cohort covers, for the year switch.
+  const yearState = await getProgramYearState(asOf);
   const years = coveredYears(cohorts);
-  const programYear = ProgramYearQuery.parse(req.query.programYear) ?? currentProgramYear(asOf);
+  const programYear = ProgramYearQuery.parse(req.query.programYear) ?? yearState.current;
 
   // Pull the same set of enrollments the initiative roster does (every
   // enrollment, withdrawn included), then let isExcludedFromRollup decide what
@@ -224,6 +226,8 @@ router.get('/overview', requireAuth, requireStaff, async (req, res) => {
   res.json({
     programYear,
     years,
+    currentProgramYear: yearState.current,
+    closedYears: yearState.closed,
     initiatives: Array.from(byInitiative.values()),
     needsAttention,
     pendingInterestForms,
@@ -266,11 +270,13 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
   const initiativeCohorts = await db.select().from(schema.cohorts).where(and(...cohortConditions));
   // One program year at a time (see /overview): only the cohorts covering it.
   const years = coveredYears(initiativeCohorts);
-  const programYear = query.programYear ?? currentProgramYear(asOf);
+  const yearState = await getProgramYearState(asOf);
+  const programYear = query.programYear ?? yearState.current;
+  const yearInfo = { programYear, years, currentProgramYear: yearState.current, closedYears: yearState.closed };
   const cohorts = initiativeCohorts.filter((c) => cohortCoversYear(c, programYear));
   const cohortIds = cohorts.map((c) => c.id);
   if (cohortIds.length === 0) {
-    res.json({ initiative, hospitals: [], programYear, years });
+    res.json({ initiative, hospitals: [], ...yearInfo });
     return;
   }
 
@@ -364,8 +370,7 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
       emoji: initiative.emoji,
     },
     hospitals: out,
-    programYear,
-    years,
+    ...yearInfo,
   });
 });
 

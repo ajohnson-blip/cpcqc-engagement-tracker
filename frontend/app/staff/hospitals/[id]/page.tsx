@@ -25,7 +25,7 @@ import { TaskTable } from '@/components/task-table';
 import { QiAdvisingPanel } from '@/components/qi-advising-panel';
 import { RosterMemberModal } from '@/components/roster-member-modal';
 import { fmtDate } from '@/lib/format';
-import { currentProgramYear } from '@/lib/program-year';
+import { useProgramYears } from '@/lib/program-years';
 
 interface RosterEditorState {
   // The initiative bucket the row belongs to (null = unaffiliated). For Add
@@ -46,6 +46,7 @@ export default function StaffHospitalDetailPage() {
   const [tasksByEnrollment, setTasksByEnrollment] = useState<Record<string, TaskRow[] | null>>({});
   const [expandedEnrollment, setExpandedEnrollment] = useState<string | null>(null);
   const [showWithdrawn, setShowWithdrawn] = useState(false);
+  const yearState = useProgramYears();
   const [collapsedRosterGroups, setCollapsedRosterGroups] = useState<Set<string>>(new Set());
   const [rosterEditor, setRosterEditor] = useState<RosterEditorState | null>(null);
   const [deletingMemberId, setDeletingMemberId] = useState<string | null>(null);
@@ -232,15 +233,16 @@ export default function StaffHospitalDetailPage() {
           ? enrollments
           : enrollments.filter((e) => e.status !== 'withdrawn');
         const withdrawnCount = enrollments.length - enrollments.filter((e) => e.status !== 'withdrawn').length;
-        // An enrollment whose program years all came before the current one
-        // (2026 through January, then 2027) is closed: it folds away at the
-        // bottom so this year's work comes first, and stays readable there.
-        const current = currentProgramYear();
+        // An enrollment whose program years have all been closed out folds
+        // away at the bottom so open work comes first, and stays readable
+        // there. Until a year is closed out it shows in full, beside the next.
+        const closedYears = yearState?.closed ?? [];
+        const yearClosed = (y: number) => closedYears.includes(y);
         const isClosed = (e: (typeof enrollments)[number]) =>
-          e.programYears.length > 0 && e.programYears.every((py) => py.programYear < current);
+          e.programYears.length > 0 && e.programYears.every((py) => yearClosed(py.programYear));
         const openEnrollments = visibleEnrollments.filter((e) => !isClosed(e));
         const closedEnrollments = visibleEnrollments.filter(isClosed);
-        const closedYears = Array.from(
+        const foldedYears = Array.from(
           new Set(closedEnrollments.flatMap((e) => e.programYears.map((py) => py.programYear))),
         )
           .sort((a, b) => a - b)
@@ -302,9 +304,9 @@ export default function StaffHospitalDetailPage() {
                         )}
                       </div>
                     );
-                    // A closed year of an enrollment that carries on (Turning the
-                    // Tide's 2026 once 2027 is current) folds under its heading.
-                    if (py.programYear < current && !isClosed(e)) {
+                    // A closed-out year of an enrollment that carries on (Turning
+                    // the Tide's 2026 once closed out) folds under its heading.
+                    if (yearClosed(py.programYear) && !isClosed(e)) {
                       return (
                         <details key={py.programYearId} className="rounded-xl bg-cpcqc-cream-dark/30 p-4">
                           <summary className="cursor-pointer">
@@ -413,7 +415,7 @@ export default function StaffHospitalDetailPage() {
             {closedEnrollments.length > 0 && (
               <details className="rounded-2xl bg-white/60 p-4 ring-1 ring-cpcqc-purple-dark/5">
                 <summary className="cursor-pointer font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
-                  {closedYears} (closed) · {closedEnrollments.length} enrollment
+                  {foldedYears} (closed) · {closedEnrollments.length} enrollment
                   {closedEnrollments.length === 1 ? '' : 's'}
                 </summary>
                 <div className="mt-4 space-y-6">{closedEnrollments.map(renderEnrollment)}</div>
