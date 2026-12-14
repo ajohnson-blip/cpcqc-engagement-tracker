@@ -10,6 +10,7 @@
  *   Aggregated task list across all the user's enrollments, sortable by due date
  *   and filterable by status. Powers the hospital's "things to do" view.
  */
+import { cohortCoversYear, currentProgramYear } from '@/utils/program-year.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -226,8 +227,17 @@ router.get('/rollup', requireAuth, async (req, res) => {
   // Same roster rules as /staff/overview, scoped to this user's hospitals: drop
   // pre-year withdrawals, then dedupe a (hospital, initiative) that has both a
   // current and a withdrawn enrollment.
+  // Only the current program year's cohorts, so a hospital in both a 2026 and
+  // a 2027 cohort of one initiative shows once (see utils/program-year.ts).
+  const programYear = currentProgramYear(asOf);
   const enrollments = dedupeWithdrawnDuplicates(
-    selectOverviewRollup(allEnrollments, asOf),
+    selectOverviewRollup(
+      allEnrollments.filter((e) => {
+        const cohort = cohortById.get(e.cohortId);
+        return !!cohort && cohortCoversYear(cohort, programYear);
+      }),
+      asOf,
+    ),
     (e) => `${e.hospitalId}::${cohortById.get(e.cohortId)?.initiativeId ?? ''}`,
   );
 
@@ -259,7 +269,8 @@ router.get('/rollup', requireAuth, async (req, res) => {
     const cohort = cohortById.get(e.cohortId);
     if (!cohort) continue;
     const initiative = initiativeById.get(cohort.initiativeId);
-    const current = pickCurrentProgramYear(await evaluateEnrollment(e.id, asOf), asOf);
+    const current = pickCurrentProgramYear(await evaluateEnrollment(e.id, asOf), asOf, programYear);
+    if (current && current.programYear !== programYear) continue;
     const result = current?.result ?? null;
     cells.push({
       hospitalId: e.hospitalId,

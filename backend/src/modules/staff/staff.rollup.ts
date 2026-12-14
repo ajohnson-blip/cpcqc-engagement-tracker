@@ -9,6 +9,8 @@
  * of DB/IO imports so they can be unit-tested without a database.
  */
 
+import { currentProgramYear } from '../../utils/program-year.js';
+
 export type RollupEnrollmentStatus =
   | 'eligible_to_enroll'
   | 'enrolled'
@@ -21,9 +23,12 @@ export interface RollupEnrollment {
   withdrawnOn: string | Date | null;
 }
 
-/** Program years run Jan 1 → Dec 31; this is the start of the year containing asOf. */
+/**
+ * Program years run Jan 1 → Dec 31; this is the start of the current program
+ * year, which stays the old year through January (see utils/program-year.ts).
+ */
 function currentProgramYearStart(asOf: Date): number {
-  return Date.UTC(asOf.getUTCFullYear(), 0, 1);
+  return Date.UTC(currentProgramYear(asOf), 0, 1);
 }
 
 /**
@@ -37,6 +42,7 @@ function currentProgramYearStart(asOf: Date): number {
 export function isExcludedFromRollup(
   enrollment: RollupEnrollment,
   asOf: Date = new Date(),
+  programYear?: number,
 ): boolean {
   if (enrollment.status !== 'withdrawn') return false;
   if (enrollment.withdrawnOn == null) return false;
@@ -45,7 +51,9 @@ export function isExcludedFromRollup(
       ? enrollment.withdrawnOn.getTime()
       : Date.parse(enrollment.withdrawnOn);
   if (Number.isNaN(withdrawnAt)) return false;
-  return withdrawnAt < currentProgramYearStart(asOf);
+  const yearStart =
+    programYear === undefined ? currentProgramYearStart(asOf) : Date.UTC(programYear, 0, 1);
+  return withdrawnAt < yearStart;
 }
 
 /**
@@ -74,8 +82,9 @@ export function dedupeWithdrawnDuplicates<T extends RollupEnrollment>(
 export function selectOverviewRollup<T extends RollupEnrollment>(
   enrollments: T[],
   asOf: Date = new Date(),
+  programYear?: number,
 ): T[] {
-  return enrollments.filter((e) => !isExcludedFromRollup(e, asOf));
+  return enrollments.filter((e) => !isExcludedFromRollup(e, asOf, programYear));
 }
 
 /** Enrollments the /initiatives/:code/hospitals roster renders. */
@@ -83,7 +92,8 @@ export function selectInitiativeHospitals<T extends RollupEnrollment>(
   enrollments: T[],
   includeWithdrawn: boolean,
   asOf: Date = new Date(),
+  programYear?: number,
 ): T[] {
   if (includeWithdrawn) return enrollments;
-  return enrollments.filter((e) => !isExcludedFromRollup(e, asOf));
+  return enrollments.filter((e) => !isExcludedFromRollup(e, asOf, programYear));
 }

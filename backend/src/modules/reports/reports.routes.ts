@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { currentProgramYear } from '@/utils/program-year.js';
 import { z } from 'zod';
 import { requireAuth, requireStaff } from '@/middleware/auth.js';
 import {
@@ -41,7 +42,7 @@ function setDownloadHeaders(
  * tracker actually holds.
  */
 router.get('/engagement', requireAuth, requireStaff, async (req, res) => {
-  const programYear = YearSchema.parse(req.query.programYear ?? new Date().getUTCFullYear());
+  const programYear = YearSchema.parse(req.query.programYear ?? currentProgramYear());
   // Optional cohort tag — scopes every figure, including the statutory
   // denominator, to that group of hospitals.
   const cohort = z.string().min(1).max(80).optional().parse(req.query.cohort || undefined);
@@ -50,7 +51,7 @@ router.get('/engagement', requireAuth, requireStaff, async (req, res) => {
 });
 
 router.get('/annual', requireAuth, requireStaff, async (req, res) => {
-  const programYear = YearSchema.parse(req.query.programYear ?? new Date().getUTCFullYear());
+  const programYear = YearSchema.parse(req.query.programYear ?? currentProgramYear());
   const format = FormatSchema.parse(req.query.format ?? 'xlsx');
   const data = await assembleAnnualReport(programYear);
   if (format === 'xlsx') {
@@ -69,7 +70,7 @@ router.get('/annual', requireAuth, requireStaff, async (req, res) => {
 
 router.get('/hospital/:id', requireAuth, requireStaff, async (req, res) => {
   const id = z.string().uuid().parse(req.params.id);
-  const programYear = YearSchema.parse(req.query.programYear ?? new Date().getUTCFullYear());
+  const programYear = YearSchema.parse(req.query.programYear ?? currentProgramYear());
   const format = FormatSchema.parse(req.query.format ?? 'xlsx');
   const data = await assembleHospitalReport(id, programYear);
   const hospitalName = data.hospitals[0]?.name ?? 'hospital';
@@ -90,7 +91,7 @@ router.get('/hospital/:id', requireAuth, requireStaff, async (req, res) => {
 
 router.get('/initiative/:code', requireAuth, requireStaff, async (req, res) => {
   const code = z.enum(['TTT', 'SPARK', 'SOAR', 'NEST']).parse(req.params.code);
-  const programYear = YearSchema.parse(req.query.programYear ?? new Date().getUTCFullYear());
+  const programYear = YearSchema.parse(req.query.programYear ?? currentProgramYear());
   const format = FormatSchema.parse(req.query.format ?? 'xlsx');
   const data = await assembleInitiativeReport(code, programYear);
   if (format === 'xlsx') {
@@ -122,7 +123,7 @@ router.get('/champion-contacts', requireAuth, requireStaff, async (req, res) => 
 // `years` lists the others. ?format=xlsx downloads the workbook.
 router.get('/redcap-access', requireAuth, requireStaff, async (req, res) => {
   const years = await accessReportYears();
-  const programYear = YearSchema.parse(req.query.programYear ?? years[0] ?? new Date().getUTCFullYear());
+  const programYear = YearSchema.parse(req.query.programYear ?? years[0] ?? currentProgramYear());
   const format = z.enum(['json', 'xlsx']).default('json').parse(req.query.format || undefined);
   const report = await getAccessReport(programYear);
   const generatedAt = new Date();

@@ -10,6 +10,7 @@
  * each enrollment's meeting task complete). Future enhancement: auto-propagate
  * to all of the hospital's active enrollments when one is marked.
  */
+import { currentProgramYear } from '@/utils/program-year.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { db, schema } from '@/db/index.js';
 import { HttpError } from '@/middleware/errors.js';
@@ -159,15 +160,18 @@ export async function evaluateEnrollment(
 }
 
 /**
- * Picks the "current" program year for an enrollment by today's calendar year,
- * with sensible fallbacks. Used for dashboard at-a-glance displays.
+ * Picks the "current" program year for an enrollment, with sensible fallbacks.
+ * The current year follows the tracker's switch rule (the old year stays
+ * current through January; see utils/program-year.ts), or the year a staff
+ * screen asked for. Used for dashboard at-a-glance displays.
  */
 export function pickCurrentProgramYear(
   results: ComplianceForProgramYear[],
   asOf: Date = new Date(),
+  year: number = currentProgramYear(asOf),
 ): ComplianceForProgramYear | null {
   if (results.length === 0) return null;
-  const currentYear = asOf.getUTCFullYear();
+  const currentYear = year;
   const exact = results.find((r) => r.programYear === currentYear);
   if (exact) return exact;
   // No row for this year — return the most recent past year if any; else the earliest future year.

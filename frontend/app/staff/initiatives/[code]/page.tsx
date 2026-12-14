@@ -8,6 +8,8 @@ import { api } from '@/lib/api';
 import type { InitiativeHospitalsResponse } from '@/lib/types';
 import { RequirementStatusPill } from '@/components/status-pill';
 import { HraChecklistCard } from '@/components/hra-checklist-card';
+import { ProgramYearSwitch } from '@/components/program-year-switch';
+import { currentProgramYear } from '@/lib/program-year';
 
 const INITIATIVES = ['TTT', 'SPARK', 'SOAR', 'NEST'] as const;
 
@@ -30,10 +32,13 @@ export default function InitiativeHospitalsPage() {
   const [track, setTrack] = useState<'' | 'active' | 'sustainability'>('');
   const [sort, setSort] = useState<'compliance' | 'name'>('compliance');
   const [search, setSearch] = useState('');
+  const current = currentProgramYear();
+  const [programYear, setProgramYear] = useState(current);
 
   useEffect(() => {
     let cancelled = false;
     const qs = new URLSearchParams();
+    qs.set('programYear', String(programYear));
     if (track) qs.set('track', track);
     qs.set('sort', sort);
     if (search.trim()) qs.set('search', search.trim());
@@ -45,7 +50,7 @@ export default function InitiativeHospitalsPage() {
     return () => {
       cancelled = true;
     };
-  }, [code, track, sort, search]);
+  }, [code, track, sort, search, programYear]);
 
   const counts = useMemo(() => {
     if (!data) return null;
@@ -78,7 +83,8 @@ export default function InitiativeHospitalsPage() {
             </div>
             {data && (
               <p className="mt-1 text-cpcqc-purple-dark/70">
-                {data.hospitals.length} enrollment{data.hospitals.length === 1 ? '' : 's'}
+                {data.programYear}: {data.hospitals.length} enrollment
+                {data.hospitals.length === 1 ? '' : 's'}
                 {counts && (
                   <>
                     {' '}— <span className="text-cpcqc-teal-dark">{counts.met} met</span>,{' '}
@@ -90,6 +96,14 @@ export default function InitiativeHospitalsPage() {
               </p>
             )}
           </div>
+          {data && (
+            <ProgramYearSwitch
+              years={data.years}
+              value={data.programYear}
+              current={current}
+              onChange={setProgramYear}
+            />
+          )}
         </div>
       </header>
 

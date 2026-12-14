@@ -25,6 +25,7 @@ import { TaskTable } from '@/components/task-table';
 import { QiAdvisingPanel } from '@/components/qi-advising-panel';
 import { RosterMemberModal } from '@/components/roster-member-modal';
 import { fmtDate } from '@/lib/format';
+import { currentProgramYear } from '@/lib/program-year';
 
 interface RosterEditorState {
   // The initiative bucket the row belongs to (null = unaffiliated). For Add
@@ -231,32 +232,20 @@ export default function StaffHospitalDetailPage() {
           ? enrollments
           : enrollments.filter((e) => e.status !== 'withdrawn');
         const withdrawnCount = enrollments.length - enrollments.filter((e) => e.status !== 'withdrawn').length;
-        return (
-      <section className="space-y-6">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-rounded text-lg font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
-            Enrollments
-          </h2>
-          {withdrawnCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowWithdrawn((v) => !v)}
-              className="rounded-full border border-cpcqc-purple-dark/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark hover:bg-cpcqc-purple-dark/5"
-            >
-              {showWithdrawn
-                ? `Hide ${withdrawnCount} withdrawn`
-                : `Show ${withdrawnCount} withdrawn`}
-            </button>
-          )}
-        </div>
-        {visibleEnrollments.length === 0 ? (
-          <div className="rounded-2xl bg-white p-6 text-center text-cpcqc-purple-dark/70 shadow-sm">
-            {enrollments.length === 0
-              ? 'No enrollments yet.'
-              : 'No active enrollments. Click "Show withdrawn" above to see historical ones.'}
-          </div>
-        ) : (
-          visibleEnrollments.map((e) => (
+        // An enrollment whose program years all came before the current one
+        // (2026 through January, then 2027) is closed: it folds away at the
+        // bottom so this year's work comes first, and stays readable there.
+        const current = currentProgramYear();
+        const isClosed = (e: (typeof enrollments)[number]) =>
+          e.programYears.length > 0 && e.programYears.every((py) => py.programYear < current);
+        const openEnrollments = visibleEnrollments.filter((e) => !isClosed(e));
+        const closedEnrollments = visibleEnrollments.filter(isClosed);
+        const closedYears = Array.from(
+          new Set(closedEnrollments.flatMap((e) => e.programYears.map((py) => py.programYear))),
+        )
+          .sort((a, b) => a - b)
+          .join(', ');
+        const renderEnrollment = (e: (typeof enrollments)[number]) => (
             <div
               key={e.enrollmentId}
               className="overflow-hidden rounded-2xl bg-white shadow-card ring-1 ring-cpcqc-purple-dark/5"
@@ -301,14 +290,8 @@ export default function StaffHospitalDetailPage() {
                 </div>
 
                 <div className="mt-5 space-y-4">
-                  {e.programYears.map((py) => (
-                    <div key={py.programYearId} className="rounded-xl bg-cpcqc-cream-dark/30 p-4">
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <span className="font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark">
-                          Program year {py.programYear}
-                        </span>
-                        <RequirementStatusPill status={py.result.overall} />
-                      </div>
+                  {e.programYears.map((py) => {
+                    const tiles = (
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         <ComplianceTile label="Enrollment" result={py.result.enrollment} boolean />
                         <ComplianceTile label="Meetings" result={py.result.meetings} />
@@ -318,8 +301,36 @@ export default function StaffHospitalDetailPage() {
                           <ComplianceTile label="Readiness Assessments" result={py.result.assessments} />
                         )}
                       </div>
-                    </div>
-                  ))}
+                    );
+                    // A closed year of an enrollment that carries on (Turning the
+                    // Tide's 2026 once 2027 is current) folds under its heading.
+                    if (py.programYear < current && !isClosed(e)) {
+                      return (
+                        <details key={py.programYearId} className="rounded-xl bg-cpcqc-cream-dark/30 p-4">
+                          <summary className="cursor-pointer">
+                            <span className="inline-flex w-[calc(100%-1.25rem)] items-center justify-between gap-3 align-middle">
+                              <span className="font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark">
+                                Program year {py.programYear} (closed)
+                              </span>
+                              <RequirementStatusPill status={py.result.overall} />
+                            </span>
+                          </summary>
+                          <div className="mt-3">{tiles}</div>
+                        </details>
+                      );
+                    }
+                    return (
+                      <div key={py.programYearId} className="rounded-xl bg-cpcqc-cream-dark/30 p-4">
+                        <div className="mb-3 flex items-center justify-between gap-3">
+                          <span className="font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark">
+                            Program year {py.programYear}
+                          </span>
+                          <RequirementStatusPill status={py.result.overall} />
+                        </div>
+                        {tiles}
+                      </div>
+                    );
+                  })}
                 </div>
 
                 {tasksByEnrollment[e.enrollmentId] && (
@@ -371,7 +382,44 @@ export default function StaffHospitalDetailPage() {
                 </div>
               </div>
             </div>
-          ))
+        );
+        return (
+      <section className="space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-rounded text-lg font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
+            Enrollments
+          </h2>
+          {withdrawnCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowWithdrawn((v) => !v)}
+              className="rounded-full border border-cpcqc-purple-dark/15 px-3 py-1 text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark hover:bg-cpcqc-purple-dark/5"
+            >
+              {showWithdrawn
+                ? `Hide ${withdrawnCount} withdrawn`
+                : `Show ${withdrawnCount} withdrawn`}
+            </button>
+          )}
+        </div>
+        {visibleEnrollments.length === 0 ? (
+          <div className="rounded-2xl bg-white p-6 text-center text-cpcqc-purple-dark/70 shadow-sm">
+            {enrollments.length === 0
+              ? 'No enrollments yet.'
+              : 'No active enrollments. Click "Show withdrawn" above to see historical ones.'}
+          </div>
+        ) : (
+          <>
+            {openEnrollments.map(renderEnrollment)}
+            {closedEnrollments.length > 0 && (
+              <details className="rounded-2xl bg-white/60 p-4 ring-1 ring-cpcqc-purple-dark/5">
+                <summary className="cursor-pointer font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
+                  {closedYears} (closed) · {closedEnrollments.length} enrollment
+                  {closedEnrollments.length === 1 ? '' : 's'}
+                </summary>
+                <div className="mt-4 space-y-6">{closedEnrollments.map(renderEnrollment)}</div>
+              </details>
+            )}
+          </>
         )}
       </section>
         );

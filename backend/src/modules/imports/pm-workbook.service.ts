@@ -515,7 +515,11 @@ async function processQiAdvising(ctx: ProcessContext, sheet: ExcelJS.Worksheet) 
     }
     const basics = validateBasics(ctx, SHEET, rowNumber, initiative ?? '', track ?? '', hospital ?? '');
     if (!basics) continue;
-    const year = new Date(sessionDate + 'T00:00:00Z').getUTCFullYear();
+    // A filled-in Quarter (e.g. 2026-Q4) decides the year, so a make-up Q4 1:1
+    // held in January still counts toward the year it belongs to.
+    const period =
+      quarterRaw && /^\d{4}-Q[1-4]$/.test(quarterRaw) ? quarterRaw : quarterOfDate(sessionDate);
+    const year = Number(period.slice(0, 4));
     const enrollment = await findActiveEnrollment(basics.hospitalId, basics.initiativeId, basics.track, year);
     if (!enrollment) {
       ctx.errors.push({
@@ -525,8 +529,6 @@ async function processQiAdvising(ctx: ProcessContext, sheet: ExcelJS.Worksheet) 
       });
       continue;
     }
-    const period =
-      quarterRaw && /^\d{4}-Q[1-4]$/.test(quarterRaw) ? quarterRaw : quarterOfDate(sessionDate);
     const ti = await findTaskInstance(enrollment.id, 'qi_advising', period);
     if (!ti) {
       ctx.errors.push({

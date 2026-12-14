@@ -24,6 +24,7 @@
  * provide a pre-filtered list of in-scope attended meetings.
  */
 
+import { judgedAsOf } from '../../utils/program-year.js';
 import {
   evaluateHraSchedule,
   evaluateMonthlyMilestones,
@@ -191,8 +192,11 @@ function worst(...statuses: RequirementStatus[]): RequirementStatus {
 export function evaluateProgramYear(
   thresholds: ProgramYearThresholds,
   progress: ProgramYearProgress,
-  ctx: EvaluationContext,
+  given: EvaluationContext,
 ): ProgramYearCompliance {
+  // During close-out (January, while December data comes in) the year is
+  // judged as it stood on Dec 31; it becomes final on Feb 1. See program-year.ts.
+  const ctx: EvaluationContext = { ...given, asOf: judgedAsOf(given.programYear, given.asOf) };
   const yearFraction = yearProgressFraction(ctx.programYear, ctx.asOf);
   const yearEnded = yearFraction >= 1;
 

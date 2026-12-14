@@ -740,6 +740,10 @@ export interface PendingInterestForm {
 }
 
 export interface StaffOverviewResponse {
+  /** The program year shown; the tracker's current year unless one was asked for. */
+  programYear: number;
+  /** Every program year a cohort covers, for the year switch. */
+  years: number[];
   initiatives: StaffOverviewInitiative[];
   needsAttention: NeedsAttentionRow[];
   pendingInterestForms: PendingInterestForm[];
@@ -759,6 +763,8 @@ export interface HospitalSummary {
 }
 
 export interface InitiativeHospitalsResponse {
+  programYear: number;
+  years: number[];
   initiative: {
     id: string;
     code: string;

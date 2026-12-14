@@ -1,5 +1,6 @@
 'use client';
 
+import { currentProgramYear } from '@/lib/program-year';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
@@ -37,7 +38,7 @@ interface HospitalLite {
 }
 
 export default function StaffReportsPage() {
-  const currentYear = new Date().getUTCFullYear();
+  const currentYear = currentProgramYear();
   const [programYear, setProgramYear] = useState(Math.max(currentYear, EARLIEST_PROGRAM_YEAR));
   const [hospitals, setHospitals] = useState<HospitalLite[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState<string>('');

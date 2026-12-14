@@ -46,7 +46,9 @@ const enrolled = (overrides: Partial<ProgramYearProgress> = {}): ProgramYearProg
 const earlyInYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-02-15T12:00:00Z') });
 const midYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-07-01T12:00:00Z') });
 const lateInYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2026-11-15T12:00:00Z') });
-const afterYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2027-01-15T12:00:00Z') });
+// After the year is final (Feb 1). During January the year is still in close-out.
+const afterYear = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2027-02-15T12:00:00Z') });
+const closeOut = (): EvaluationContext => ({ programYear: 2026, asOf: new Date('2027-01-15T12:00:00Z') });
 
 describe('yearProgressFraction', () => {
   it('returns 0 before the year', () => {
@@ -388,14 +390,14 @@ describe('slot-based quarterly milestones', () => {
     expect(
       evaluateProgramYear(activeThresholds, enrolled({ advisingCompleted: 4 }), {
         programYear: 2026,
-        asOf: new Date('2027-01-15T12:00:00Z'),
+        asOf: new Date('2027-02-15T12:00:00Z'),
         advisingQuartersDone: ['Q1', 'Q2', 'Q3', 'Q4'],
       }).advising.status,
     ).toBe('met');
     expect(
       evaluateProgramYear(activeThresholds, enrolled({ advisingCompleted: 3 }), {
         programYear: 2026,
-        asOf: new Date('2027-01-15T12:00:00Z'),
+        asOf: new Date('2027-02-15T12:00:00Z'),
         advisingQuartersDone: ['Q1', 'Q2', 'Q3'],
       }).advising.status,
     ).toBe('not_met');
@@ -417,5 +419,57 @@ describe('slot-based quarterly milestones', () => {
       afterQ1BeforeQ2({ meetingQuartersDone: ['Q2'] }),
     );
     expect(result.meetings.status).toBe('at_risk');
+  });
+});
+
+describe('January close-out', () => {
+  // 8 of 9 data submissions on Jan 15: December data isn't due until Jan 8–22,
+  // so the year isn't over for this hospital yet.
+  const shortOnData = enrolled({
+    meetingsAttended: 9,
+    advisingCompleted: 4,
+    dataSubmissionsCompleted: 8,
+    assessmentsCompleted: 2,
+  });
+
+  it('does not mark a requirement not met before the year is final', () => {
+    const r = evaluateProgramYear(activeThresholds, shortOnData, closeOut());
+    expect(r.dataSubmissions.status).not.toBe('not_met');
+    expect(r.overall).not.toBe('not_met');
+  });
+
+  it('judges the year as it stood on Dec 31 during January', () => {
+    const jan = evaluateProgramYear(activeThresholds, shortOnData, closeOut());
+    const dec31 = evaluateProgramYear(activeThresholds, shortOnData, {
+      programYear: 2026,
+      asOf: new Date('2026-12-31T23:59:59.999Z'),
+    });
+    expect(jan).toEqual(dec31);
+  });
+
+  it('marks it not met once the year is final on Feb 1', () => {
+    const r = evaluateProgramYear(activeThresholds, shortOnData, {
+      programYear: 2026,
+      asOf: new Date('2027-02-01T07:00:00Z'),
+    });
+    expect(r.dataSubmissions.status).toBe('not_met');
+  });
+
+  it('counts December data that arrives in January', () => {
+    const r = evaluateProgramYear(
+      activeThresholds,
+      { ...shortOnData, dataSubmissionsCompleted: 9 },
+      closeOut(),
+    );
+    expect(r.dataSubmissions.status).toBe('met');
+  });
+
+  it('leaves the next year alone', () => {
+    const r = evaluateProgramYear(activeThresholds, enrolled(), {
+      programYear: 2027,
+      asOf: new Date('2027-01-15T12:00:00Z'),
+    });
+    expect(r.enrollment.status).toBe('met');
+    expect(r.overall).not.toBe('not_met');
   });
 });

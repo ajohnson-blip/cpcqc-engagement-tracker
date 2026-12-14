@@ -7,21 +7,26 @@ import { api } from '@/lib/api';
 import type { StaffOverviewResponse } from '@/lib/types';
 import { RequirementStatusPill } from '@/components/status-pill';
 import { fmtDate } from '@/lib/format';
+import { currentProgramYear } from '@/lib/program-year';
+import { ProgramYearSwitch } from '@/components/program-year-switch';
 
 export default function StaffOverviewPage() {
   const [data, setData] = useState<StaffOverviewResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const current = currentProgramYear();
+  const [programYear, setProgramYear] = useState(current);
 
   useEffect(() => {
     let cancelled = false;
+    setData(null);
     api
-      .get<StaffOverviewResponse>('/staff/overview')
+      .get<StaffOverviewResponse>(`/staff/overview?programYear=${programYear}`)
       .then((d) => !cancelled && setData(d))
       .catch((err: Error) => !cancelled && setError(err.message));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [programYear]);
 
   if (error) {
     return (
@@ -40,14 +45,23 @@ export default function StaffOverviewPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <p className="font-script text-2xl text-cpcqc-purple-dark/80">Good to see you,</p>
-        <h1 className="font-rounded text-3xl font-extrabold text-cpcqc-purple-dark sm:text-4xl">
-          CPCQC Engagement Overview
-        </h1>
-        <p className="mt-1 max-w-2xl text-cpcqc-purple-dark/70">
-          A roll-up across initiatives, sorted to surface what needs attention first.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="font-script text-2xl text-cpcqc-purple-dark/80">Good to see you,</p>
+          <h1 className="font-rounded text-3xl font-extrabold text-cpcqc-purple-dark sm:text-4xl">
+            CPCQC Engagement Overview
+          </h1>
+          <p className="mt-1 max-w-2xl text-cpcqc-purple-dark/70">
+            A roll-up across initiatives for {data.programYear}, sorted to surface what needs
+            attention first.
+          </p>
+        </div>
+        <ProgramYearSwitch
+          years={data.years}
+          value={data.programYear}
+          current={current}
+          onChange={setProgramYear}
+        />
       </header>
 
       {/* Totals strip */}

@@ -23,6 +23,7 @@
  *   The HRA checklist: an initiative's readiness assessments for a quarter,
  *   recorded in one pass (hra-checklist.service.ts).
  */
+import { cohortCoversYear, coveredYears, currentProgramYear } from '@/utils/program-year.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { v4 as uuid } from 'uuid';
@@ -94,13 +95,21 @@ function compareByCompliance(a: RequirementStatus, b: RequirementStatus): number
   return STATUS_ORDER[a] - STATUS_ORDER[b];
 }
 
+/** Optional ?programYear= on the year-switch screens. */
+const ProgramYearQuery = z.coerce.number().int().min(2020).max(2100).optional();
+
 // -------- /staff/overview --------
 
-router.get('/overview', requireAuth, requireStaff, async (_req, res) => {
+router.get('/overview', requireAuth, requireStaff, async (req, res) => {
   const asOf = new Date();
   const initiatives = await db.select().from(schema.initiatives);
   const cohorts = await db.select().from(schema.cohorts);
   const cohortById = new Map(cohorts.map((c) => [c.id, c]));
+  // One program year at a time, so a hospital in both a 2026 and a 2027 cohort
+  // isn't counted twice. Defaults to the current year (the old year through
+  // January); `years` lists every year a cohort covers, for the year switch.
+  const years = coveredYears(cohorts);
+  const programYear = ProgramYearQuery.parse(req.query.programYear) ?? currentProgramYear(asOf);
 
   // Pull the same set of enrollments the initiative roster does (every
   // enrollment, withdrawn included), then let isExcludedFromRollup decide what
@@ -108,9 +117,12 @@ router.get('/overview', requireAuth, requireStaff, async (_req, res) => {
   // dedupe per-(hospital, initiative): if a hospital has both a current and a
   // withdrawn enrollment under one initiative (track-flip cleanups), only the
   // current one counts.
-  const allEnrollments = await db.select().from(schema.enrollments);
+  const allEnrollments = (await db.select().from(schema.enrollments)).filter((e) => {
+    const cohort = cohortById.get(e.cohortId);
+    return !!cohort && cohortCoversYear(cohort, programYear);
+  });
   const enrollments = dedupeWithdrawnDuplicates(
-    selectOverviewRollup(allEnrollments, asOf),
+    selectOverviewRollup(allEnrollments, asOf, programYear),
     (e) => `${e.hospitalId}::${cohortById.get(e.cohortId)?.initiativeId ?? ''}`,
   );
 
@@ -137,7 +149,10 @@ router.get('/overview', requireAuth, requireStaff, async (_req, res) => {
     const cohort = cohortById.get(e.cohortId);
     if (!cohort) continue;
     const evaluations = await evaluateEnrollment(e.id, asOf);
-    const current = pickCurrentProgramYear(evaluations, asOf);
+    const current = pickCurrentProgramYear(evaluations, asOf, programYear);
+    // No program year for this year (e.g. a hospital that left Turning the
+    // Tide after 2026): not part of this year's roll-up.
+    if (current && current.programYear !== programYear) continue;
     rows.push({
       hospitalId: e.hospitalId,
       hospitalName: hospitalById.get(e.hospitalId)?.name ?? '(unknown)',
@@ -207,6 +222,8 @@ router.get('/overview', requireAuth, requireStaff, async (_req, res) => {
     .limit(20);
 
   res.json({
+    programYear,
+    years,
     initiatives: Array.from(byInitiative.values()),
     needsAttention,
     pendingInterestForms,
@@ -235,6 +252,7 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
         .enum(['true', 'false'])
         .optional()
         .transform((v) => v === 'true'),
+      programYear: ProgramYearQuery,
     })
     .parse(req.query);
 
@@ -245,10 +263,14 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
 
   const cohortConditions = [eq(schema.cohorts.initiativeId, initiative.id)];
   if (query.track) cohortConditions.push(eq(schema.cohorts.track, query.track));
-  const cohorts = await db.select().from(schema.cohorts).where(and(...cohortConditions));
+  const initiativeCohorts = await db.select().from(schema.cohorts).where(and(...cohortConditions));
+  // One program year at a time (see /overview): only the cohorts covering it.
+  const years = coveredYears(initiativeCohorts);
+  const programYear = query.programYear ?? currentProgramYear(asOf);
+  const cohorts = initiativeCohorts.filter((c) => cohortCoversYear(c, programYear));
   const cohortIds = cohorts.map((c) => c.id);
   if (cohortIds.length === 0) {
-    res.json({ initiative, hospitals: [] });
+    res.json({ initiative, hospitals: [], programYear, years });
     return;
   }
 
@@ -263,7 +285,12 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
   const visibleEnrollments = query.includeWithdrawn
     ? allEnrollments
     : dedupeWithdrawnDuplicates(allEnrollments, (e) => e.hospitalId);
-  const enrollments = selectInitiativeHospitals(visibleEnrollments, query.includeWithdrawn, asOf);
+  const enrollments = selectInitiativeHospitals(
+    visibleEnrollments,
+    query.includeWithdrawn,
+    asOf,
+    programYear,
+  );
 
   const hospitalIds = Array.from(new Set(enrollments.map((e) => e.hospitalId)));
   const hospitals = hospitalIds.length
@@ -284,7 +311,7 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
   }
   const filteredIds = new Set(filteredHospitals.map((h) => h.id));
 
-  const out = await Promise.all(
+  const shaped = await Promise.all(
     enrollments
       .filter((e) => filteredIds.has(e.hospitalId))
       .map(async (e) => {
@@ -292,7 +319,9 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
         const cohort = cohortById.get(e.cohortId);
         const stage = e.currentStageId ? stageById.get(e.currentStageId) : null;
         const evaluations = await evaluateEnrollment(e.id, asOf);
-        const current = pickCurrentProgramYear(evaluations, asOf);
+        const current = pickCurrentProgramYear(evaluations, asOf, programYear);
+        // Not in this year (no program year for it): left off this year's list.
+        if (current && current.programYear !== programYear) return null;
         return {
           hospital: {
             id: hospital.id,
@@ -313,6 +342,7 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
         };
       }),
   );
+  const out = shaped.filter((r): r is NonNullable<typeof r> => r !== null);
 
   if (query.sort === 'name') {
     out.sort((a, b) => a.hospital.name.localeCompare(b.hospital.name));
@@ -334,6 +364,8 @@ router.get('/initiatives/:code/hospitals', requireAuth, requireStaff, async (req
       emoji: initiative.emoji,
     },
     hospitals: out,
+    programYear,
+    years,
   });
 });
 

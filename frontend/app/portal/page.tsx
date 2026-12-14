@@ -11,6 +11,7 @@ import type {
 } from '@/lib/types';
 import { useAuth } from '@/lib/auth-context';
 import { EnrollmentCard } from '@/components/enrollment-card';
+import { currentProgramYear } from '@/lib/program-year';
 import { DataToolsCard } from '@/components/data-tools-card';
 import { daysUntilUtc, closesInLabel } from '@/lib/format';
 
@@ -88,6 +89,17 @@ export default function PortalHomePage() {
       cancelled = true;
     };
   }, [activeHospitalId, hq]);
+
+  // An enrollment whose program years all came before the current one (2026
+  // through January, then 2027) is closed: its card folds into "Past years" so
+  // this year's work comes first, and stays readable there.
+  const current = currentProgramYear();
+  const isClosed = (e: MyEnrollment) =>
+    e.allProgramYears.length > 0
+      ? e.allProgramYears.every((py) => py.programYear < current)
+      : !!e.cohort && new Date(e.cohort.endDate).getUTCFullYear() < current;
+  const openEnrollments = (enrollments ?? []).filter((e) => !isClosed(e));
+  const closedEnrollments = (enrollments ?? []).filter(isClosed);
 
   return (
     <div>
@@ -217,9 +229,21 @@ export default function PortalHomePage() {
       )}
 
       <div className="space-y-6">
-        {enrollments?.map((e) => (
+        {openEnrollments.map((e) => (
           <EnrollmentCard key={e.enrollmentId} enrollment={e} />
         ))}
+        {closedEnrollments.length > 0 && (
+          <details className="rounded-2xl bg-white/60 p-4 ring-1 ring-cpcqc-purple-dark/5">
+            <summary className="cursor-pointer font-rounded text-sm font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
+              Past years ({closedEnrollments.length})
+            </summary>
+            <div className="mt-4 space-y-6">
+              {closedEnrollments.map((e) => (
+                <EnrollmentCard key={e.enrollmentId} enrollment={e} />
+              ))}
+            </div>
+          </details>
+        )}
       </div>
     </div>
   );
