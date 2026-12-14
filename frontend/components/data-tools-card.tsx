@@ -4,7 +4,9 @@
  * the hospital is enrolled in. Renders nothing when there is neither.
  */
 
-import { ExternalLink } from 'lucide-react';
+import Link from 'next/link';
+import { CalendarDays, ExternalLink } from 'lucide-react';
+import { INITIATIVES_CALENDAR } from '@/lib/initiatives-calendar';
 import { INITIATIVE_RESOURCES, LIVE_DATA_TOOLS } from '@/lib/data-tools';
 import type { MyEnrollment } from '@/lib/types';
 
@@ -55,6 +57,15 @@ export function DataToolsCard({ enrollments }: { enrollments: MyEnrollment[] | n
             <p className="mt-1 text-xs text-cpcqc-purple-dark/60">{t.access}</p>
           </li>
         ))}
+        <li className={TILE}>
+          <Link href="/portal/calendar" className={`${LINK} text-base`}>
+            <CalendarDays size={16} aria-hidden /> {INITIATIVES_CALENDAR.year} Initiatives Calendar
+          </Link>
+          <p className="mt-1 text-sm text-cpcqc-purple-dark/80">
+            Monthly meeting dates, data deadlines, Hospital Readiness Assessment due dates and the
+            CPCQC Forum.
+          </p>
+        </li>
         {resources.length > 0 && (
           <li className={TILE}>
             <p className="font-rounded text-base font-extrabold text-cpcqc-purple-dark">

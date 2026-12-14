@@ -68,3 +68,22 @@ export function coveredYears(
   }
   return Array.from(years).sort((a, b) => a - b);
 }
+
+/** Today's date in Colorado, YYYY-MM-DD. */
+export function coloradoToday(asOf: Date = new Date()): string {
+  return asOf.toLocaleDateString('en-CA', { timeZone: 'America/Denver' });
+}
+
+/**
+ * Whether hospitals see a program year yet: from its Jan 1, Colorado time.
+ * Staff see every year, so a new year's cohorts can be loaded and checked in
+ * December before hospitals see them.
+ */
+export function hospitalsSeeYear(year: number, asOf: Date = new Date()): boolean {
+  return year <= calendarYear(asOf);
+}
+
+/** Whether hospitals see a cohort yet: from its start date, Colorado time. */
+export function hospitalsSeeCohort(cohort: { startDate: string }, asOf: Date = new Date()): boolean {
+  return cohort.startDate <= coloradoToday(asOf);
+}

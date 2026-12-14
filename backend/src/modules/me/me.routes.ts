@@ -10,7 +10,7 @@
  *   Aggregated task list across all the user's enrollments, sortable by due date
  *   and filterable by status. Powers the hospital's "things to do" view.
  */
-import { cohortCoversYear } from '@/utils/program-year.js';
+import { cohortCoversYear, hospitalsSeeCohort, hospitalsSeeYear } from '@/utils/program-year.js';
 import { getProgramYearState } from '@/modules/program-years/program-years.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -42,22 +42,31 @@ router.get('/enrollments', requireAuth, async (req, res) => {
   const requested = z.string().uuid().optional().parse(req.query.hospitalId);
   const hospitalId = resolveActiveHospitalId(req.auth!, requested);
 
-  const enrollments = await db
+  const allEnrollments = await db
     .select()
     .from(schema.enrollments)
     .where(eq(schema.enrollments.hospitalId, hospitalId));
 
-  if (enrollments.length === 0) {
+  if (allEnrollments.length === 0) {
     res.json({ enrollments: [] });
     return;
   }
 
-  const cohortIds = enrollments.map((e) => e.cohortId);
+  const cohortIds = allEnrollments.map((e) => e.cohortId);
   const cohorts = await db
     .select()
     .from(schema.cohorts)
     .where(inArray(schema.cohorts.id, cohortIds));
   const cohortById = new Map(cohorts.map((c) => [c.id, c]));
+  // A cohort that hasn't started yet (2027's, in December) stays staff-only.
+  const enrollments = allEnrollments.filter((e) => {
+    const cohort = cohortById.get(e.cohortId);
+    return !cohort || hospitalsSeeCohort(cohort);
+  });
+  if (enrollments.length === 0) {
+    res.json({ enrollments: [] });
+    return;
+  }
 
   const initiativeIds = Array.from(new Set(cohorts.map((c) => c.initiativeId)));
   const initiatives = await db
@@ -104,7 +113,9 @@ router.get('/enrollments', requireAuth, async (req, res) => {
       const advising = advisingRows.filter((r) => r.enrollmentId === e.id);
       const initiative = cohort ? initiativeById.get(cohort.initiativeId) : null;
       const stage = e.currentStageId ? stageById.get(e.currentStageId) : null;
-      const compliance = await evaluateEnrollment(e.id);
+      const compliance = (await evaluateEnrollment(e.id)).filter((py) =>
+        hospitalsSeeYear(py.programYear),
+      );
       const current = pickCurrentProgramYear(compliance, new Date(), yearState.current);
 
       // Attach a cohort benchmark for the current program year so the portal
@@ -423,24 +434,9 @@ router.get('/tasks', requireAuth, async (req, res) => {
     .where(inArray(schema.taskInstances.enrollmentId, enrollmentIds))
     .orderBy(asc(schema.taskInstances.dueOn));
 
-  // Hide future-year tasks until that year's Enrollment Form is submitted.
-  // See the matching filter in tasks.service.ts listTasksForEnrollment for
-  // rationale. Builds a (enrollmentId, year) → ef-complete map across all rows.
-  const currentYear = new Date().getUTCFullYear();
-  const futureEfComplete = new Map<string, boolean>();
-  for (const r of rows) {
-    if (r.programYear.year <= currentYear) continue;
-    if (r.template.taskType !== 'enrollment_form') continue;
-    futureEfComplete.set(
-      `${r.task.enrollmentId}::${r.programYear.year}`,
-      r.task.status === 'complete',
-    );
-  }
-  const visibleRows = rows.filter((r) => {
-    if (r.programYear.year <= currentYear) return true;
-    if (r.template.taskType === 'enrollment_form') return true;
-    return futureEfComplete.get(`${r.task.enrollmentId}::${r.programYear.year}`) === true;
-  });
+  // Hospitals see a program year's tasks from its Jan 1, Colorado time (see
+  // hospitalsSeeYear); staff check a new year before then.
+  const visibleRows = rows.filter((r) => hospitalsSeeYear(r.programYear.year));
 
   const noteAuthors = await loadNoteAuthors(visibleRows.map((r) => r.task.staffNoteUpdatedBy));
   let tasks = visibleRows.map((r) => ({

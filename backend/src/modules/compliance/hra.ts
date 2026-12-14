@@ -40,8 +40,17 @@ export const DEFAULT_HRA_QUARTERS: readonly Quarter[] = ['Q1', 'Q4'];
  */
 export function hraDueDate(quarter: string, year: number): string {
   if (quarter === 'Q4') return `${year}-12-01`;
+  const time1 = quarter === 'Q1' ? HRA_TIME1_DUE[year] : undefined;
+  if (time1) return time1;
   return computeDueDate('quarterly', quarter, year);
 }
+
+/**
+ * Time 1 (the Q1 HRA) due dates set by CPCQC's initiatives calendar, by
+ * program year; a year not listed keeps the quarter-end date. 2027: Feb 15,
+ * every initiative (CPCQC Initiatives Calendar 2027).
+ */
+export const HRA_TIME1_DUE: Readonly<Record<number, string>> = { 2027: '2027-02-15' };
 
 /** Last instant of an HRA's due day, in UTC ms — the moment it becomes overdue. */
 export function hraDeadlineMs(quarter: string, year: number): number {

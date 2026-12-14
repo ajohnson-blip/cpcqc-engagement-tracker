@@ -22,6 +22,7 @@ const HOSPITAL_NAV: NavItem[] = [
   { href: '/portal/tasks', label: 'My Tasks' },
   { href: '/portal/team', label: 'Team' },
   { href: '/portal/requirements', label: 'Requirements' },
+  { href: '/portal/calendar', label: 'Calendar' },
 ];
 
 // The interest-form nav chip only appears while the window is OPEN — we don't
@@ -64,7 +65,10 @@ export function PortalHeader() {
 
         <nav aria-label="Primary" className="hidden flex-1 items-center gap-1 md:flex">
           {HOSPITAL_NAV.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(item.href + '/');
+            // Overview is the portal's root, so only an exact match lights it.
+            const active =
+              pathname === item.href ||
+              (item.href !== '/portal' && pathname.startsWith(item.href + '/'));
             return (
               <Link
                 key={item.href}

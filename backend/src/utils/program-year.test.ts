@@ -5,6 +5,8 @@ import {
   coveredYears,
   defaultProgramYear,
   judgedAsOf,
+  hospitalsSeeCohort,
+  hospitalsSeeYear,
 } from './program-year.js';
 
 describe('calendarYear', () => {
@@ -74,5 +76,25 @@ describe('cohort years', () => {
   it('lists every year covered, oldest first', () => {
     expect(coveredYears([next, oneYear, twoYear])).toEqual([2026, 2027]);
     expect(coveredYears([])).toEqual([]);
+  });
+});
+
+describe('what hospitals see before a year starts', () => {
+  const dec = new Date('2026-12-14T19:00:00Z');
+  const newYearsEveEvening = new Date('2027-01-01T03:00:00Z'); // 8 PM Dec 31 in Colorado
+  const newYearsDay = new Date('2027-01-01T08:00:00Z'); // 1 AM Jan 1 in Colorado
+
+  it('shows a program year from its Jan 1, Colorado time', () => {
+    expect(hospitalsSeeYear(2026, dec)).toBe(true);
+    expect(hospitalsSeeYear(2027, dec)).toBe(false);
+    expect(hospitalsSeeYear(2027, newYearsEveEvening)).toBe(false);
+    expect(hospitalsSeeYear(2027, newYearsDay)).toBe(true);
+  });
+
+  it('shows a cohort from its start date', () => {
+    const c2027 = { startDate: '2027-01-01' };
+    expect(hospitalsSeeCohort(c2027, newYearsEveEvening)).toBe(false);
+    expect(hospitalsSeeCohort(c2027, newYearsDay)).toBe(true);
+    expect(hospitalsSeeCohort({ startDate: '2026-01-01' }, dec)).toBe(true);
   });
 });

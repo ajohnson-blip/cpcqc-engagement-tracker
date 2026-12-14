@@ -143,7 +143,7 @@ describe('SPARK 2026 HRA schedule override', () => {
     const byId = new Map(scheduled.map((s) => [s.templateId, s]));
 
     expect(hraScheduleOverrideFor('SPARK', 2027)).toBeNull();
-    expect(byId.get('hra-early')!.dueOn).toBe('2027-03-31');
+    expect(byId.get('hra-early')!.dueOn).toBe('2027-02-15'); // 2027 calendar
     expect(quarterOf(new Date(byId.get('hra-early')!.dueOn))).toBe(1);
     expect(byId.get('hra-late')!.dueOn).toBe('2027-12-01');
     expect(quarterOf(new Date(byId.get('hra-late')!.dueOn))).toBe(4);
@@ -168,6 +168,17 @@ describe('HRA time 2 is due December 1', () => {
     expect(hraDueDate('Q1', 2026)).toBe('2026-03-31');
     expect(hraDueDate('Q2', 2026)).toBe('2026-06-30');
     expect(hraDueDate('Q4', 2026)).toBe('2026-12-01');
+  });
+
+  it('dates 2027 time 1 on Feb 15, from the 2027 initiatives calendar', () => {
+    expect(hraDueDate('Q1', 2027)).toBe('2027-02-15');
+    expect(hraDueDate('Q4', 2027)).toBe('2027-12-01');
+    expect(hraDueDate('Q1', 2028)).toBe('2028-03-31'); // not set yet
+  });
+
+  it('counts a 2027 time 1 HRA missed after Feb 15, not after Mar 31', () => {
+    expect(evaluateHraSchedule(null, 0, 2027, new Date('2027-02-15T18:00:00Z')).status).toBe('on_track');
+    expect(evaluateHraSchedule(null, 0, 2027, new Date('2027-02-20T18:00:00Z')).status).toBe('at_risk');
   });
 
   it('is still on track during December 1 itself', () => {

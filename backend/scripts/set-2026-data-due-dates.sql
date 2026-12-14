@@ -25,7 +25,7 @@ WITH d(code, track, period, due) AS (
     ('SOAR','active','2026-09', DATE '2026-10-09'),
     ('SOAR','active','2026-10', DATE '2026-11-13'),
     ('SOAR','active','2026-11', DATE '2026-12-11'),
-    ('SOAR','active','2026-12', DATE '2027-01-08'),
+    ('SOAR','active','2026-12', DATE '2027-01-15'), -- moved per the 2027 initiatives calendar
     ('NEST','active','2026-06', DATE '2026-07-10'),
     ('NEST','active','2026-07', DATE '2026-08-14'),
     ('NEST','active','2026-08', DATE '2026-09-11'),
