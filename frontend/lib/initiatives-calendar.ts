@@ -66,4 +66,11 @@ export const INITIATIVES_CALENDAR = {
     },
     { key: 'forum', label: 'CPCQC Forum', dates: ['2027-04-26', '2027-04-27'] },
   ] satisfies CalendarGroup[],
+  /** December 2026 data, due in January 2027 for the 2026 cohorts. */
+  december2026: [
+    { label: 'SPARK', date: '2027-01-07' },
+    { label: 'NEST', date: '2027-01-08' },
+    { label: 'SOAR', date: '2027-01-15' },
+    { label: 'Turning the Tide', date: '2027-01-22' },
+  ],
 };

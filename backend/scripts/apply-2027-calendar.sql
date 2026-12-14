@@ -7,8 +7,9 @@
 --      Dec 1, every initiative.
 --
 -- 2026 deadlines are never changed here (CPCQC's call, 2026-12-14): only
--- program year 2027 and later is touched, whatever the calendar says about
--- December 2026 data.
+-- program year 2027 and later is touched. The one 2026 change CPCQC approved,
+-- SOAR's December data Jan 8 -> Jan 15, was applied separately on 2026-12-14
+-- and is recorded in set-2026-data-due-dates.sql.
 --
 -- New tasks already get the 2027 dates when they're created
 -- (dataSubmissionDueDate in src/utils/period.ts, hraDueDate in

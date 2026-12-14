@@ -14,8 +14,8 @@ export default function PortalCalendarPage() {
           {CAL.year} Initiatives Calendar
         </h1>
         <p className="mt-1 max-w-2xl text-cpcqc-purple-dark/70">
-          Meeting dates and deadlines for every CPCQC initiative in {CAL.year}. Your {CAL.year}{' '}
-          tasks in this tracker carry the same due dates.
+          Meeting dates and deadlines for every CPCQC initiative in {CAL.year}. Your tasks in this
+          tracker carry the same due dates.
         </p>
       </header>
 
@@ -42,6 +42,25 @@ export default function PortalCalendarPage() {
             </ul>
           </section>
         ))}
+        <section
+          aria-labelledby="cal-dec-data"
+          className="rounded-2xl bg-white p-5 shadow-card ring-1 ring-cpcqc-purple-dark/5"
+        >
+          <h2 id="cal-dec-data" className="font-rounded text-lg font-extrabold text-cpcqc-purple-dark">
+            December {CAL.year - 1} data
+          </h2>
+          <p className="mt-0.5 text-sm text-cpcqc-purple-dark/70">
+            Due in January for the {CAL.year - 1} cohorts, by initiative.
+          </p>
+          <ul className="mt-3 space-y-1 text-sm text-cpcqc-purple-dark">
+            {CAL.december2026.map((r) => (
+              <li key={r.label} className="flex justify-between gap-3">
+                <span>{r.label}</span>
+                <span className="font-semibold">{fmtDate(r.date, 'EEE, MMM d')}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       </div>
 
       <figure className="mt-8 overflow-hidden rounded-2xl bg-white p-4 shadow-card ring-1 ring-cpcqc-purple-dark/5">

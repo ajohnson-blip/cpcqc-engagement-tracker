@@ -12,6 +12,8 @@
 -- as-is. SPARK is quarterly; NEST/SOAR/TTT active are monthly.
 --
 -- Applied to prod 2026-07-xx (376 task instances). Re-runnable (idempotent).
+-- 2026-12-14: SOAR December data moved Jan 8 -> Jan 15 (CPCQC Initiatives
+-- Calendar 2027, confirmed by CPCQC); applied to prod that day, 16 tasks.
 --   psql "$DATABASE_URL" -f scripts/set-2026-data-due-dates.sql
 
 WITH d(code, track, period, due) AS (
@@ -25,7 +27,7 @@ WITH d(code, track, period, due) AS (
     ('SOAR','active','2026-09', DATE '2026-10-09'),
     ('SOAR','active','2026-10', DATE '2026-11-13'),
     ('SOAR','active','2026-11', DATE '2026-12-11'),
-    ('SOAR','active','2026-12', DATE '2027-01-08'),
+    ('SOAR','active','2026-12', DATE '2027-01-15'), -- moved per the 2027 initiatives calendar
     ('NEST','active','2026-06', DATE '2026-07-10'),
     ('NEST','active','2026-07', DATE '2026-08-14'),
     ('NEST','active','2026-08', DATE '2026-09-11'),
