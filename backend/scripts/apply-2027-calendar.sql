@@ -5,8 +5,10 @@
 --      December 2027 data Jan 21, 2028.
 --   2. 2027 Hospital Readiness Assessments: time 1 (Q1) Feb 15, time 2 (Q4)
 --      Dec 1, every initiative.
---   3. December 2026 data (the calendar's footnote): SPARK Q4 Jan 7, NEST
---      Jan 8, SOAR Jan 15, Turning the Tide Jan 22, 2027.
+--
+-- 2026 deadlines are never changed here (CPCQC's call, 2026-12-14): only
+-- program year 2027 and later is touched, whatever the calendar says about
+-- December 2026 data.
 --
 -- New tasks already get the 2027 dates when they're created
 -- (dataSubmissionDueDate in src/utils/period.ts, hraDueDate in
@@ -29,12 +31,13 @@ WITH t AS (
   JOIN enrollments e ON e.id = py.enrollment_id
   JOIN cohorts c ON c.id = e.cohort_id
   JOIN initiatives i ON i.id = c.initiative_id
-  WHERE (tt.task_type = 'data_submission' AND py.year >= 2026)
-     OR (tt.task_type = 'readiness_assessment' AND py.year = 2027)
+  WHERE py.year >= 2027
+    AND (tt.task_type = 'data_submission'
+         OR (tt.task_type = 'readiness_assessment' AND py.year = 2027))
 ), next_month AS (
   SELECT t.*,
          CASE
-           WHEN task_type <> 'data_submission' OR year < 2027 THEN NULL
+           WHEN task_type <> 'data_submission' THEN NULL
            WHEN period ~ '^\d{4}-\d{2}$' THEN (period || '-01')::date + interval '1 month'
            WHEN period ~ '^\d{4}-Q[1-4]$'
              THEN make_date(substr(period, 1, 4)::int, substr(period, 7, 1)::int * 3, 1) + interval '1 month'
@@ -46,10 +49,6 @@ SELECT id, code, task_type, period, due_on AS old_due,
          WHEN d IS NOT NULL THEN d + ((5 - extract(dow FROM d)::int + 7) % 7) + 14
          WHEN task_type = 'readiness_assessment' AND period = '2027-Q1' THEN DATE '2027-02-15'
          WHEN task_type = 'readiness_assessment' AND period = '2027-Q4' THEN DATE '2027-12-01'
-         WHEN code = 'SPARK' AND period = '2026-Q4' THEN DATE '2027-01-07'
-         WHEN code = 'NEST' AND period = '2026-12' THEN DATE '2027-01-08'
-         WHEN code = 'SOAR' AND period = '2026-12' THEN DATE '2027-01-15'
-         WHEN code = 'TTT' AND period = '2026-12' THEN DATE '2027-01-22'
        END AS new_due
 FROM next_month;
 
