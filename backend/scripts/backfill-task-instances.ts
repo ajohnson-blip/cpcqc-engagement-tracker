@@ -27,6 +27,7 @@ import {
   computeDueDate,
   dataSubmissionDueDate,
   computePeriodString,
+  templateAppliesToYear,
   type TemplatePeriod,
 } from '../src/utils/period.js';
 import {
@@ -79,7 +80,6 @@ async function main() {
           eq(schema.taskTemplates.track, cohort.track),
         ),
       );
-    const hraTemplates = templates.filter((t) => t.taskType === 'readiness_assessment');
 
     // Program years already created for this enrollment
     const programYears = await db
@@ -104,10 +104,13 @@ async function main() {
       // or an override like SPARK 2026's Q2+Q4), falling back to the per-year rule
       // for rows predating the hra_schedule column.
       const hraSchedule = py.hraSchedule ?? hraScheduleOverrideFor(init.code, py.year);
+      // Only the templates for this year (e.g. SPARK data: quarterly to 2026, monthly from 2027).
+      const yearTemplates = templates.filter((t) => templateAppliesToYear(t, py.year));
+      const hraTemplates = yearTemplates.filter((t) => t.taskType === 'readiness_assessment');
       const hraByTemplate = new Map(
         scheduleHraInstances(hraTemplates, py.year, hraSchedule).map((s) => [s.templateId, s]),
       );
-      for (const template of templates) {
+      for (const template of yearTemplates) {
         const key = `${template.id}::${py.id}`;
         if (existingKeys.has(key)) {
           stats.skippedExisting += 1;

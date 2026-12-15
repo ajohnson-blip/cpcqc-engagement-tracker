@@ -120,9 +120,10 @@ export function thirdFriday(year: number, month: number): string {
 
 /**
  * From 2027, every initiative's data is due the 3rd Friday of the month after
- * the month or quarter it covers: January 2027 data on Feb 19, SPARK's Q1 on
- * Apr 16, December 2027 data on Jan 21, 2028. Takes a task period (YYYY-MM or
- * YYYY-Qn); null for any other period, or a year before the rule.
+ * the month or quarter it covers: January 2027 data on Feb 19, SOAR
+ * sustainability's Q1 on Apr 16, December 2027 data on Jan 21, 2028. (SPARK
+ * reports monthly from 2027, like the other initiatives.) Takes a task period
+ * (YYYY-MM or YYYY-Qn); null for any other period, or a year before the rule.
  */
 export function dataSubmissionDueDate(period: string): string | null {
   const monthly = /^(\d{4})-(\d{2})$/.exec(period);
@@ -162,4 +163,19 @@ export function cohortYears(startDate: string, endDate: string, fromYear?: numbe
   const years: number[] = [];
   for (let y = fromYear ?? start; y <= end; y++) years.push(y);
   return years;
+}
+
+/**
+ * Whether a task template applies to a program year, given its optional
+ * first_year / last_year (NULL = no limit). SPARK's quarterly data templates
+ * end with 2026; its monthly ones start in 2027.
+ */
+export function templateAppliesToYear(
+  template: { firstYear: number | null; lastYear: number | null },
+  year: number,
+): boolean {
+  return (
+    (template.firstYear == null || year >= template.firstYear) &&
+    (template.lastYear == null || year <= template.lastYear)
+  );
 }

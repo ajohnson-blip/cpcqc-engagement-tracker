@@ -334,6 +334,10 @@ export const taskTemplates = pgTable(
     periodLabel: text('period_label'), // 'Q1', 'January', etc.
     dueDateRule: text('due_date_rule'),
     countsTowardRequirement: boolean('counts_toward_requirement').notNull().default(true),
+    // Program years this template applies to (NULL = no limit), e.g. SPARK's
+    // quarterly data templates end with 2026 and its monthly ones start in 2027.
+    firstYear: integer('first_year'),
+    lastYear: integer('last_year'),
     knowledgeCenterUrl: text('knowledge_center_url'),
     notes: text('notes'),
     ...timestamps,

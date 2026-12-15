@@ -4,6 +4,7 @@ import {
   computeDueDate,
   dataSubmissionDueDate,
   quarterOf,
+  templateAppliesToYear,
   thirdFriday,
 } from './period.js';
 
@@ -71,5 +72,24 @@ describe('2027 data due dates: 3rd Friday of the following month', () => {
   it('leaves 2026 and other periods alone', () => {
     expect(dataSubmissionDueDate('2026-12')).toBeNull();
     expect(dataSubmissionDueDate('2027-annual')).toBeNull();
+  });
+});
+
+describe('templateAppliesToYear', () => {
+  const sparkQuarterly = { firstYear: null, lastYear: 2026 };
+  const sparkMonthly = { firstYear: 2027, lastYear: null };
+  const everyYear = { firstYear: null, lastYear: null };
+
+  it('keeps SPARK quarterly data through 2026 and monthly from 2027', () => {
+    expect(templateAppliesToYear(sparkQuarterly, 2026)).toBe(true);
+    expect(templateAppliesToYear(sparkQuarterly, 2027)).toBe(false);
+    expect(templateAppliesToYear(sparkMonthly, 2026)).toBe(false);
+    expect(templateAppliesToYear(sparkMonthly, 2027)).toBe(true);
+    expect(templateAppliesToYear(sparkMonthly, 2030)).toBe(true);
+  });
+
+  it('applies a template with no limits to every year', () => {
+    expect(templateAppliesToYear(everyYear, 2025)).toBe(true);
+    expect(templateAppliesToYear(everyYear, 2027)).toBe(true);
   });
 });

@@ -13,6 +13,7 @@
  */
 import PDFDocument from 'pdfkit';
 import type { AnnualReportData, ReportRequirement } from './reports.service.js';
+import { activeDataThreshold } from './methodology.js';
 
 const PURPLE = '#6B529B';
 const PURPLE_DARK = '#6A6587';
@@ -257,7 +258,7 @@ function drawMethodology(doc: PDFKit.PDFDocument, data: AnnualReportData) {
     },
     {
       title: 'Thresholds',
-      body: '• Active tracks (TTT, SPARK, SOAR, NEST): ≥9 meetings, 4 QI advising, monthly data submissions (TTT/SOAR/NEST all 12 months; SPARK ≥3 of 4 quarters).\n• SOAR Sustainability: ≥4 meetings (1 per quarter), 2 QI advising (bi-annual), 1 quarter of data, 2 HRAs (Q1 and Q4).\n• TTT is a 2-year cohort, evaluated annually — Year 1 and Year 2 carry independent requirements.',
+      body: `• Active tracks (TTT, SPARK, SOAR, NEST): ≥9 meetings, 4 QI advising, ${activeDataThreshold(data.programYear)}.\n• SOAR Sustainability: ≥4 meetings (1 per quarter), 2 QI advising (bi-annual), 1 quarter of data, 2 HRAs (Q1 and Q4).\n• TTT is a 2-year cohort, evaluated annually — Year 1 and Year 2 carry independent requirements.`,
     },
     {
       title: 'Status definitions',

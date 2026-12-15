@@ -20,6 +20,7 @@ import {
   type EngagementSummary,
 } from './engagement-metrics.js';
 import type { AnnualReportData, ReportRequirement } from './reports.service.js';
+import { activeDataThreshold } from './methodology.js';
 
 // Brand colors (Excel uses ARGB)
 const PURPLE = 'FF6B529B';
@@ -331,7 +332,7 @@ export async function renderAnnualReportXlsx(
   );
   addLine('');
   addLine('Thresholds by (initiative × track)', { bold: true, size: 13, color: PURPLE });
-  addLine('  • Active tracks (TTT, SPARK, SOAR, NEST): ≥9 meetings, 4 QI advising, monthly data submissions (TTT/SOAR/NEST all 12 months; SPARK ≥3 of 4 quarters)');
+  addLine(`  • Active tracks (TTT, SPARK, SOAR, NEST): ≥9 meetings, 4 QI advising, ${activeDataThreshold(data.programYear)}`);
   addLine('  • SOAR Sustainability: ≥4 meetings (1/quarter), 2 QI advising (bi-annual), 1 quarter of data, 2 HRAs (Q1 + Q4)');
   addLine('  • TTT is a 2-year cohort but evaluated annually — Year 1 and Year 2 each carry independent requirements');
   addLine('');

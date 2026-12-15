@@ -24,6 +24,7 @@ import {
   computeDueDate,
   dataSubmissionDueDate,
   computePeriodString,
+  templateAppliesToYear,
   type TemplatePeriod,
 } from '@/utils/period.js';
 import { hraScheduleOverrideFor, scheduleHraInstances } from '@/modules/compliance/hra.js';
@@ -163,13 +164,15 @@ export async function createEnrollment(input: CreateEnrollmentInput): Promise<Cr
 
       // HRA due dates come from the program year's schedule (default Q1+Q4, or an
       // override like SPARK 2026's Q2+Q4) — not the template's own period label.
-      const hraTemplates = templates.filter((t) => t.taskType === 'readiness_assessment');
+      // Only the templates for this year (e.g. SPARK data: quarterly to 2026, monthly from 2027).
+      const yearTemplates = templates.filter((t) => templateAppliesToYear(t, year));
+      const hraTemplates = yearTemplates.filter((t) => t.taskType === 'readiness_assessment');
       const hraByTemplate = new Map(
         scheduleHraInstances(hraTemplates, year, hraSchedule).map((s) => [s.templateId, s]),
       );
 
       // Generate task instances
-      for (const template of templates) {
+      for (const template of yearTemplates) {
         let period: string;
         let dueOn: string;
         try {
