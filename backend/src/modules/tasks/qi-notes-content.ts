@@ -44,46 +44,77 @@ export interface QiNotesEmailInput {
   fileNames: string[];
   trackerUrl: string;
   senderName: string;
+  /** The advisor's own subject line; blank means the standard one. */
+  subject?: string;
+  /** The advisor's own opening (greeting and message); blank means the standard one. */
+  opening?: string;
 }
+
+export const MAX_SUBJECT_LENGTH = 200;
+export const MAX_OPENING_LENGTH = 4000;
+
+/** The subject and opening an email starts with, before the advisor edits them. */
+export function standardWording(input: Pick<QiNotesEmailInput, 'hospitalName' | 'initiativeName' | 'sessionDate'>): {
+  subject: string;
+  opening: string;
+} {
+  const initiative = initiativeShortName(input.initiativeName);
+  const date = longDate(input.sessionDate);
+  return {
+    subject: `${initiative} QI 1:1 notes: ${date}`,
+    opening: `Hello ${input.hospitalName} team,\n\nHere are the notes from your ${initiative} QI 1:1 on ${date}.`,
+  };
+}
+
+// Brand colors, from the tracker's palette; body text darker for reading.
+const C = {
+  purple: '#6B529B',
+  muted: '#6A6587',
+  text: '#3B3551',
+  pink: '#CE7672',
+  cream: '#FAF6EE',
+  creamDark: '#F1EAD9',
+  pill: '#EEE9F6',
+};
 
 export function buildQiNotesEmail(input: QiNotesEmailInput): {
   subject: string;
+  opening: string;
   text: string;
   html: string;
 } {
   const initiative = initiativeShortName(input.initiativeName);
   const date = longDate(input.sessionDate);
+  const standard = standardWording(input);
+  const subject = input.subject?.trim().replace(/\s+/g, ' ') || standard.subject;
+  const opening = input.opening?.trim() || standard.opening;
   const notes = notesOf({ payload: input.payload });
   const aims = (Array.isArray(input.payload['aims']) ? (input.payload['aims'] as QiAim[]) : []).filter(
     (a) => !a.completedOn,
   );
   const next = typeof input.payload['nextSessionOn'] === 'string' ? (input.payload['nextSessionOn'] as string) : '';
+  const stageOf = (t: QiAim['tests'][number]) =>
+    `${STAGE[t.stage] ?? t.stage}${t.decision ? `, ${DECISION[t.decision] ?? t.decision}` : ''}`;
 
-  const subject = `${initiative} QI 1:1 notes: ${date}`;
-  const intro = `Hello ${input.hospitalName} team,`;
-  const lead = `Here are the notes from your ${initiative} QI 1:1 on ${date}.`;
-  const testLine = (t: QiAim['tests'][number]) =>
-    `${t.change} (${STAGE[t.stage] ?? t.stage}${t.decision ? `, ${DECISION[t.decision] ?? t.decision}` : ''})`;
-
-  // Plain text
-  const text: string[] = [intro, '', lead, ''];
-  for (const n of notes) text.push(NOTE_LABELS[n.key], n.text, '');
+  // ---- Plain text, for mail programs that don't show HTML ----
+  const text: string[] = [opening, ''];
+  for (const n of notes) text.push(NOTE_LABELS[n.key].toUpperCase(), n.text, '');
   if (aims.length > 0) {
-    text.push('Aims and PDSA tests');
+    text.push('AIMS AND PDSA TESTS');
     aims.forEach((a, i) => {
-      text.push(`${i + 1}. ${a.statement}`);
+      text.push(`Aim ${i + 1}: ${a.statement}`);
       for (const t of a.tests) {
-        text.push(`   - ${testLine(t)}${t.learning ? `: ${t.learning}` : ''}`);
+        text.push(`   - ${t.change} (${stageOf(t)})${t.learning ? `: ${t.learning}` : ''}`);
       }
     });
     text.push('');
   }
+  if (next) text.push(`NEXT 1:1: ${longDate(next)}`, '');
   if (input.fileNames.length > 0) {
-    text.push(`Files in the tracker: ${input.fileNames.join(', ')}`, '');
+    text.push('FILES IN THE TRACKER', ...input.fileNames.map((f) => `   - ${f}`), '');
   }
-  if (next) text.push(`Next 1:1: ${longDate(next)}`, '');
   text.push(
-    `See these notes, your aims and any files in the CPCQC Engagement Tracker: ${input.trackerUrl}`,
+    `Open your notes, aims and files in the CPCQC Engagement Tracker: ${input.trackerUrl}`,
     '',
     'Reply to this email with any questions.',
     '',
@@ -91,48 +122,80 @@ export function buildQiNotesEmail(input: QiNotesEmailInput): {
     'Colorado Perinatal Care Quality Collaborative',
   );
 
-  // HTML
-  const P = 'margin:0 0 12px;';
-  const H = 'margin:18px 0 4px;font-size:15px;color:#5B2C83;';
-  const html: string[] = [
-    `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#2D1A3F;max-width:640px;">`,
-    `<p style="${P}">${escapeHtml(intro)}</p>`,
-    `<p style="${P}">${escapeHtml(lead)}</p>`,
-  ];
+  // ---- HTML: tables and inline styles, which mail programs handle best ----
+  const P = `margin:0 0 12px;`;
+  const H2 = `margin:24px 0 8px;padding-bottom:6px;border-bottom:2px solid ${C.creamDark};font-size:16px;line-height:1.3;color:${C.purple};`;
+  const para = (t: string) => `<p style="${P}">${htmlText(t)}</p>`;
+  const paragraphs = (t: string) =>
+    t
+      .split(/\n\s*\n/)
+      .map((chunk) => para(chunk.trim()))
+      .join('\n');
+
+  const body: string[] = [paragraphs(opening)];
   for (const n of notes) {
-    html.push(`<h3 style="${H}">${escapeHtml(NOTE_LABELS[n.key])}</h3>`, `<p style="${P}">${htmlText(n.text)}</p>`);
+    body.push(`<h2 style="${H2}">${escapeHtml(NOTE_LABELS[n.key])}</h2>`, paragraphs(n.text));
   }
   if (aims.length > 0) {
-    html.push(`<h3 style="${H}">Aims and PDSA tests</h3>`, `<ol style="margin:0 0 12px;padding-left:22px;">`);
-    for (const a of aims) {
-      html.push(`<li style="margin-bottom:6px;"><strong>${htmlText(a.statement)}</strong>`);
-      if (a.tests.length > 0) {
-        html.push(`<ul style="margin:4px 0 0;padding-left:18px;">`);
-        for (const t of a.tests) {
-          html.push(
-            `<li>${htmlText(testLine(t))}${t.learning ? `<br><span style="color:#6B5A7B;">${htmlText(t.learning)}</span>` : ''}</li>`,
-          );
-        }
-        html.push('</ul>');
-      }
-      html.push('</li>');
-    }
-    html.push('</ol>');
+    body.push(`<h2 style="${H2}">Aims and PDSA tests</h2>`);
+    aims.forEach((a, i) => {
+      const tests = a.tests
+        .map(
+          (t) =>
+            `<tr><td style="padding:6px 0 0;vertical-align:top;width:1%;white-space:nowrap;">` +
+            `<span style="display:inline-block;padding:2px 9px;border-radius:10px;background:${C.pill};color:${C.purple};font-size:12px;font-weight:bold;">${escapeHtml(stageOf(t))}</span></td>` +
+            `<td style="padding:6px 0 0 10px;vertical-align:top;font-size:14px;">${htmlText(t.change)}` +
+            (t.learning ? `<br><span style="color:${C.muted};">${htmlText(t.learning)}</span>` : '') +
+            `</td></tr>`,
+        )
+        .join('');
+      body.push(
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 10px;background:${C.cream};border-radius:8px;">` +
+          `<tr><td style="padding:12px 14px;">` +
+          `<p style="margin:0;font-weight:bold;">Aim ${i + 1}: ${htmlText(a.statement)}</p>` +
+          (tests
+            ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:2px;">${tests}</table>`
+            : `<p style="margin:4px 0 0;font-size:14px;color:${C.muted};">No PDSA tests yet.</p>`) +
+          `</td></tr></table>`,
+      );
+    });
+  }
+  if (next) {
+    body.push(`<h2 style="${H2}">Next 1:1</h2>`, `<p style="${P}"><strong>${escapeHtml(longDate(next))}</strong></p>`);
   }
   if (input.fileNames.length > 0) {
-    html.push(
-      `<p style="${P}"><strong>Files in the tracker:</strong> ${input.fileNames.map(escapeHtml).join(', ')}</p>`,
+    body.push(
+      `<h2 style="${H2}">Files in the tracker</h2>`,
+      `<ul style="margin:0 0 12px;padding-left:20px;">${input.fileNames.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul>`,
     );
   }
-  if (next) html.push(`<p style="${P}"><strong>Next 1:1:</strong> ${escapeHtml(longDate(next))}</p>`);
-  html.push(
-    `<p style="${P}"><a href="${escapeHtml(input.trackerUrl)}" style="color:#5B2C83;font-weight:bold;">See these notes, your aims and any files in the CPCQC Engagement Tracker</a></p>`,
+  body.push(
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 20px;"><tr>` +
+      `<td style="border-radius:22px;background:${C.purple};">` +
+      `<a href="${escapeHtml(input.trackerUrl)}" style="display:inline-block;padding:11px 22px;font-size:14px;font-weight:bold;color:#FFFFFF;text-decoration:none;">Open your notes in the tracker</a>` +
+      `</td></tr></table>`,
     `<p style="${P}">Reply to this email with any questions.</p>`,
-    `<p style="${P}">${escapeHtml(input.senderName)}<br>Colorado Perinatal Care Quality Collaborative</p>`,
-    '</div>',
+    `<p style="margin:0;">${escapeHtml(input.senderName)}<br><span style="color:${C.muted};">Colorado Perinatal Care Quality Collaborative</span></p>`,
   );
 
-  return { subject, text: text.join('\n'), html: html.join('\n') };
+  const html = [
+    `<div style="margin:0;padding:24px 12px;background:${C.cream};">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px;margin:0 auto;background:#FFFFFF;border-radius:12px;font-family:Arial,Helvetica,sans-serif;color:${C.text};">`,
+    `<tr><td style="height:6px;line-height:6px;font-size:0;background:${C.pink};border-radius:12px 12px 0 0;">&nbsp;</td></tr>`,
+    `<tr><td style="padding:24px 32px 6px;">`,
+    `<p style="margin:0;font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:${C.muted};">Colorado Perinatal Care Quality Collaborative</p>`,
+    `<h1 style="margin:8px 0 4px;font-size:22px;line-height:1.3;color:${C.purple};">${escapeHtml(initiative)} QI 1:1 notes</h1>`,
+    `<p style="margin:0;font-size:14px;color:${C.muted};">${escapeHtml(input.hospitalName)} &middot; ${escapeHtml(date)}</p>`,
+    `</td></tr>`,
+    `<tr><td style="padding:18px 32px 30px;font-size:15px;line-height:1.55;">`,
+    ...body,
+    `</td></tr>`,
+    `</table>`,
+    `<p style="max-width:640px;margin:14px auto 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:${C.muted};text-align:center;">Sent from the CPCQC Engagement Tracker to the ${escapeHtml(input.hospitalName)} ${escapeHtml(initiative)} team.</p>`,
+    `</div>`,
+  ].join('\n');
+
+  return { subject, opening, text: text.join('\n'), html };
 }
 
 /** Whether a 1:1 has anything to send: notes, or open aims. */

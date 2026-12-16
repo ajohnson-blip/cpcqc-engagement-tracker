@@ -17,7 +17,8 @@ import {
   getAttachment,
   removeAttachment,
 } from './task-attachments.js';
-import { listNoteRecipients, sendQiNotes } from './qi-notes-email.js';
+import { listNoteRecipients, previewQiNotes, sendQiNotes } from './qi-notes-email.js';
+import { MAX_OPENING_LENGTH, MAX_SUBJECT_LENGTH } from './qi-notes-content.js';
 
 const router = Router();
 
@@ -141,12 +142,23 @@ router.get('/:id/advising/recipients', requireAuth, async (req, res) => {
   res.json(await listNoteRecipients(id, req.auth!));
 });
 
+const notesEmailSchema = z.object({
+  recipientIds: z.array(z.string().uuid()).min(1).max(40),
+  subject: z.string().max(MAX_SUBJECT_LENGTH).optional(),
+  opening: z.string().max(MAX_OPENING_LENGTH).optional(),
+});
+
+// The email as it would go; sends nothing.
+router.post('/:id/advising/preview', requireAuth, async (req, res) => {
+  const id = z.string().uuid().parse(req.params.id);
+  const { recipientIds, subject, opening } = notesEmailSchema.parse(req.body);
+  res.json(await previewQiNotes(id, recipientIds, { subject, opening }, req.auth!));
+});
+
 router.post('/:id/advising/send', requireAuth, async (req, res) => {
   const id = z.string().uuid().parse(req.params.id);
-  const { recipientIds } = z
-    .object({ recipientIds: z.array(z.string().uuid()).min(1).max(40) })
-    .parse(req.body);
-  const notesSent = await sendQiNotes(id, recipientIds, req.auth!);
+  const { recipientIds, subject, opening } = notesEmailSchema.parse(req.body);
+  const notesSent = await sendQiNotes(id, recipientIds, { subject, opening }, req.auth!);
   res.json({ notesSent });
 });
 

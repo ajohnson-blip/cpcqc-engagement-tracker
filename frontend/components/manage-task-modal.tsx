@@ -10,7 +10,7 @@ import { QiAdvisingEditor } from './qi-advising-editor';
 import { QiSummaryDownload } from './qi-summary-download';
 import { TaskFiles } from './task-files';
 import { carriedAimsChanged } from '@/lib/use-carried-aims';
-import { SendNotesChoice, sendNotes, type SendNotesState } from './send-notes';
+import { NotesEmailPreview, SendNotesChoice, type SendNotesState } from './send-notes';
 import { NoteStamp } from './note-stamp';
 
 /**
@@ -203,15 +203,19 @@ export function ManageTaskModal({
   const [notes, setNotes] = useState(() => task.staffNote ?? '');
   // QI 1:1: email the saved notes to the people picked, after saving.
   const [sendState, setSendState] = useState<SendNotesState>({ send: false, recipientIds: [] });
+  // QI 1:1: once saved with "email" ticked, the saved task while its email is checked.
+  const [emailing, setEmailing] = useState<TaskRow | null>(null);
+  // Closing while checking the email: the 1:1 is already saved, so refresh it.
+  const close = emailing ? () => onUpdated(emailing) : onClose;
 
   // Esc to close
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close();
     }
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+  }, [close]);
 
   function buildPayload(): Record<string, unknown> | undefined {
     // NOTE: the `notes` field used to be embedded in every per-type payload
@@ -304,16 +308,16 @@ export function ManageTaskModal({
         staffNote: trimmedNote === '' ? null : trimmedNote,
         payload: buildPayload(),
       });
-      if (task.template.taskType === 'qi_advising' && sendState.send && outcomeChoice !== 'did_not_attend') {
-        const sent = await sendNotes(task.id, sendState.recipientIds);
-        if ('error' in sent) {
-          // The notes are saved; keep the window open so the send can be retried.
-          onFilesChanged?.(res.task);
-          setError(`The notes are saved, but the email was not sent: ${sent.error}`);
-          return;
-        }
-        if (task.template.taskType === 'qi_advising') carriedAimsChanged();
-        onUpdated({ ...res.task, payload: { ...(res.task.payload ?? {}), notesSent: sent.notesSent } });
+      if (
+        task.template.taskType === 'qi_advising' &&
+        sendState.send &&
+        outcomeChoice !== 'did_not_attend' &&
+        outcomeChoice !== 'reset_not_started'
+      ) {
+        // Saved; now show the email before anything is sent.
+        carriedAimsChanged();
+        onFilesChanged?.(res.task);
+        setEmailing(res.task);
         return;
       }
       if (task.template.taskType === 'qi_advising') carriedAimsChanged();
@@ -336,7 +340,7 @@ export function ManageTaskModal({
       aria-labelledby="manage-task-title"
       className="fixed inset-0 z-50 grid place-items-center bg-cpcqc-purple-dark/40 p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) close();
       }}
     >
       <div
@@ -354,12 +358,13 @@ export function ManageTaskModal({
               {task.template.name}
             </h2>
             <p className="mt-1 text-sm text-cpcqc-purple-dark/70">
-              {TASK_TYPE_LABEL[task.template.taskType]} · {fmtPeriod(task.period)}
+              {emailing ? 'Email the notes to the team' : TASK_TYPE_LABEL[task.template.taskType]} ·{' '}
+              {fmtPeriod(task.period)}
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={close}
             aria-label="Close"
             className="rounded-full p-1.5 text-cpcqc-purple-dark/60 hover:bg-cpcqc-purple-dark/10"
           >
@@ -367,6 +372,19 @@ export function ManageTaskModal({
           </button>
         </div>
 
+        {emailing ? (
+          <div className="px-6 pb-6 pt-4">
+            <NotesEmailPreview
+              taskId={task.id}
+              recipientIds={sendState.recipientIds}
+              onBack={() => setEmailing(null)}
+              onSkip={() => onUpdated(emailing)}
+              onSent={(notesSent) =>
+                onUpdated({ ...emailing, payload: { ...(emailing.payload ?? {}), notesSent } })
+              }
+            />
+          </div>
+        ) : (
         <form onSubmit={onSubmit} className="space-y-5 px-6 pb-6 pt-4">
           <QiSummaryDownload task={task} />
 
@@ -611,10 +629,18 @@ export function ManageTaskModal({
               disabled={submitting}
               className="rounded-full bg-cpcqc-purple px-5 py-2 font-rounded text-sm font-bold uppercase tracking-wide text-white hover:bg-cpcqc-purple/90 disabled:opacity-60"
             >
-              {submitting ? 'Saving…' : sendState.send && task.template.taskType === 'qi_advising' && outcomeChoice !== 'did_not_attend' ? 'Save and email notes' : 'Save'}
+              {submitting
+                ? 'Saving…'
+                : sendState.send &&
+                    task.template.taskType === 'qi_advising' &&
+                    outcomeChoice !== 'did_not_attend' &&
+                    outcomeChoice !== 'reset_not_started'
+                  ? 'Save and preview email'
+                  : 'Save'}
             </button>
           </div>
         </form>
+        )}
       </div>
 
       <style jsx>{`

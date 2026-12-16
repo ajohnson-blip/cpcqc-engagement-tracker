@@ -81,8 +81,14 @@ export async function listNoteRecipients(taskId: string, ctx: AuthContext) {
   return { recipients, lastSent: (sent && typeof sent === 'object' ? sent : null) as NotesSent | null };
 }
 
-/** Email the 1:1's saved notes to the chosen contacts. Staff only. */
-export async function sendQiNotes(taskId: string, recipientIds: string[], ctx: AuthContext) {
+/** The advisor's own wording for the email; blank parts get the standard wording. */
+export interface NotesWording {
+  subject?: string;
+  opening?: string;
+}
+
+/** The email for a 1:1's saved notes, to the chosen contacts. Staff only. */
+async function composeQiNotes(taskId: string, recipientIds: string[], wording: NotesWording, ctx: AuthContext) {
   const { task, enrollment, cohort } = await loadForSending(taskId, ctx);
   const payload = asRecord(task.payload);
   if (!hasNotesToSend(payload)) {
@@ -115,7 +121,27 @@ export async function sendQiNotes(taskId: string, recipientIds: string[], ctx: A
     fileNames: (files.get(taskId) ?? []).map((f) => f.fileName),
     trackerUrl: `${frontendBaseUrl()}/portal/enrollments/${enrollment.id}#qi-1-1s`,
     senderName,
+    subject: wording.subject,
+    opening: wording.opening,
   });
+  return { email, chosen, sender, senderName };
+}
+
+/** The email exactly as it would go, for the advisor to check first. Sends nothing. */
+export async function previewQiNotes(taskId: string, recipientIds: string[], wording: NotesWording, ctx: AuthContext) {
+  const { email, chosen, sender } = await composeQiNotes(taskId, recipientIds, wording, ctx);
+  return {
+    subject: email.subject,
+    opening: email.opening,
+    html: email.html,
+    to: chosen.map((c) => ({ name: c.name, email: c.email })),
+    cc: sender?.email ?? null,
+  };
+}
+
+/** Email the 1:1's saved notes to the chosen contacts. Staff only. */
+export async function sendQiNotes(taskId: string, recipientIds: string[], wording: NotesWording, ctx: AuthContext) {
+  const { email, chosen, sender, senderName } = await composeQiNotes(taskId, recipientIds, wording, ctx);
 
   const [first, ...rest] = chosen.map((c) => c.email);
   const result = await sendEmail({
