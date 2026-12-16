@@ -5,8 +5,11 @@
  * account.
  *
  * Who gets an account: one per contact email (lowercased) in
- * hospital_staff_members that has no account. Left out, and listed in the
- * preview:
+ * hospital_staff_members that has no account and, with --since, whose contact
+ * entry was added or updated on or after that date (the 2027 contact load ran
+ * on 2026-12-14, so --since=2026-12-14 means the 2027 champions). --apply
+ * requires --since, so older contacts aren't emailed by accident. Left out,
+ * and listed in the preview:
  *   - C-suite contacts (role mentions C-suite, Chief, CEO, CNO, …), unless
  *     the same person is also listed in another role at the hospital;
  *   - emails that belonged to an account that was deactivated (access was
@@ -25,9 +28,9 @@
  *
  * Usage (from backend/; --apply needs the production email settings, so run
  * it in the Render Shell of the backend service):
- *   npx tsx scripts/create-champion-accounts.ts              # preview
- *   npx tsx scripts/create-champion-accounts.ts --json       # preview as JSON
- *   npx tsx scripts/create-champion-accounts.ts --apply      # create + email
+ *   npx tsx scripts/create-champion-accounts.ts --since=2026-12-14          # preview
+ *   npx tsx scripts/create-champion-accounts.ts --since=2026-12-14 --json   # as JSON
+ *   npx tsx scripts/create-champion-accounts.ts --since=2026-12-14 --apply  # create + email
  */
 import 'dotenv/config';
 import crypto from 'node:crypto';
@@ -42,6 +45,12 @@ const apply = process.argv.includes('--apply');
 const asJson = process.argv.includes('--json');
 const limitArg = process.argv.find((a) => a.startsWith('--limit='));
 const limit = limitArg ? Math.max(1, parseInt(limitArg.slice('--limit='.length), 10) || 90) : 90;
+const sinceArg = process.argv.find((a) => a.startsWith('--since='))?.slice('--since='.length);
+if (sinceArg !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(sinceArg)) {
+  throw new Error('--since must be a date like 2026-12-14');
+}
+/** Start of that day in Colorado. */
+const since = sinceArg ? new Date(`${sinceArg}T00:00:00-07:00`) : null;
 
 const AUDIT_ACTION = 'user.champion_account_create';
 const EMAIL_RE = /^\S+@\S+\.\S+$/;
@@ -81,6 +90,7 @@ async function findPeople() {
       hospitalName: schema.hospitals.name,
       initiative: schema.initiatives.code,
       createdAt: schema.hospitalStaffMembers.createdAt,
+      updatedAt: schema.hospitalStaffMembers.updatedAt,
     })
     .from(schema.hospitalStaffMembers)
     .innerJoin(schema.hospitals, eq(schema.hospitals.id, schema.hospitalStaffMembers.hospitalId))
@@ -103,7 +113,12 @@ async function findPeople() {
 
   const toCreate: Person[] = [];
   const skipped: Skipped[] = [];
+  let before = 0;
   for (const [email, list] of byEmail) {
+    if (since && !list.some((r) => r.createdAt >= since || r.updatedAt >= since)) {
+      before += 1;
+      continue;
+    }
     const first = list[0]!;
     const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x && x.trim() !== ''))];
     const person = {
@@ -128,7 +143,7 @@ async function findPeople() {
       toCreate.push(person);
     }
   }
-  return { toCreate, skipped };
+  return { toCreate, skipped, before };
 }
 
 /** Accounts this script made whose welcome email never went out. */
@@ -159,7 +174,7 @@ async function unsentWelcomes(): Promise<{ id: string; email: string }[]> {
   return made.filter((m) => !done.has(m.id));
 }
 
-function printPreview(toCreate: Person[], skipped: Skipped[], resend: { email: string }[]) {
+function printPreview(toCreate: Person[], skipped: Skipped[], before: number, resend: { email: string }[]) {
   const line = (p: Omit<Person, 'hospitalId'>) =>
     `  ${p.name} <${p.email}> · ${p.roles.join(', ') || '(no role)'} · ${p.initiatives.join(', ')} · added ${p.addedOn}`;
   let hospital = '';
@@ -171,6 +186,7 @@ function printPreview(toCreate: Person[], skipped: Skipped[], resend: { email: s
     }
     console.log(line(p));
   }
+  if (since) console.log(`\nNot added or updated since ${sinceArg}, so not included: ${before}`);
   console.log(`\nLeft out: ${skipped.length}`);
   for (const s of skipped) console.log(`${line(s)} · ${s.reason} · ${s.hospitalName}`);
   if (resend.length) console.log(`\nWelcome emails to send again: ${resend.map((r) => r.email).join(', ')}`);
@@ -184,13 +200,17 @@ async function main() {
     throw new Error('Email is not configured here (no SENDGRID_API_KEY), so no one could sign in. Run it in the Render Shell.');
   }
 
-  const { toCreate, skipped } = await findPeople();
+  if (apply && !since) {
+    throw new Error('Say whose accounts to create with --since=YYYY-MM-DD (2026-12-14 for the 2027 champions).');
+  }
+
+  const { toCreate, skipped, before } = await findPeople();
   const resend = await unsentWelcomes();
 
   if (!apply) {
-    if (asJson) console.log(JSON.stringify({ toCreate, skipped, resend, loginUrl: loginUrl() }, null, 2));
+    if (asJson) console.log(JSON.stringify({ since: sinceArg ?? null, toCreate, skipped, notIncluded: before, resend, loginUrl: loginUrl() }, null, 2));
     else {
-      printPreview(toCreate, skipped, resend);
+      printPreview(toCreate, skipped, before, resend);
       console.log('\nPreview only: nothing was created or sent. Add --apply to create the accounts and email them.');
     }
     return;
