@@ -22,6 +22,7 @@ import {
   index,
   primaryKey,
   pgEnum,
+  customType,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
@@ -386,6 +387,37 @@ export const taskInstances = pgTable(
     enrollmentIdx: index('task_instances_enrollment_idx').on(t.enrollmentId),
     programYearIdx: index('task_instances_program_year_idx').on(t.programYearId),
     statusIdx: index('task_instances_status_idx').on(t.status),
+  }),
+);
+
+/** Raw file bytes (Postgres bytea). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea',
+});
+
+/**
+ * Files attached to a task, so far QI 1:1s: handouts (PDF) and data snapshots
+ * (PNG, JPG), up to 10 MB each. Kept in the database, behind the same sign-in
+ * and backups as the rest of the record; served only to CPCQC staff and the
+ * task's own hospital. Never patient-level information.
+ */
+export const taskAttachments = pgTable(
+  'task_attachments',
+  {
+    id: idCol(),
+    taskInstanceId: text('task_instance_id')
+      .notNull()
+      .references(() => taskInstances.id, { onDelete: 'cascade' }),
+    fileName: text('file_name').notNull(),
+    /** application/pdf, image/png or image/jpeg, checked against the bytes. */
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    data: bytea('data').notNull(),
+    uploadedBy: text('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    taskIdx: index('task_attachments_task_idx').on(t.taskInstanceId),
   }),
 );
 

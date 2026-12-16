@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriedOverAims,
   latestAims,
   latestNotesSession,
   nextSessionOn,
@@ -178,5 +179,42 @@ describe('the 1:1 schemas', () => {
       advisorName: 'Pat Example',
       progress: 'Started audits',
     });
+  });
+});
+
+describe('carriedOverAims', () => {
+  it("starts a new enrollment from the earlier one's latest open aims", () => {
+    const tasks = [
+      { period: '2026-Q3', payload: { aims: [aim('Old plan')] } },
+      {
+        period: '2026-Q4',
+        payload: { aims: [aim('Keep going'), { ...aim('Finished'), completedOn: '2026-12-01' }] },
+      },
+    ];
+    expect(carriedOverAims(tasks)).toEqual({ aims: [aim('Keep going')], period: '2026-Q4' });
+  });
+
+  it('carries nothing when every aim was completed, or there were none', () => {
+    expect(carriedOverAims([{ period: '2026-Q4', payload: { aims: [{ ...aim('Done'), completedOn: '2026-12-01' }] } }])).toBeNull();
+    expect(carriedOverAims([{ period: '2026-Q4', payload: null }])).toBeNull();
+  });
+});
+
+describe('housekeeping notes and files', () => {
+  it('accepts housekeeping and shows it first, with the files, in the year summary', () => {
+    expect(qiAdvisingContentSchema.parse({ housekeeping: 'Kickoff Jan 7' })).toEqual({ housekeeping: 'Kickoff Jan 7' });
+    const s = qiYearSummary(
+      [
+        {
+          period: '2026-Q4',
+          status: 'complete',
+          payload: { sessionDate: '2026-12-10', progress: 'Policy approved', housekeeping: 'Kickoff Jan 7' },
+          files: ['Handout.pdf'],
+        },
+      ],
+      2026,
+    );
+    expect(s.sessions[0]!.notes.map((n) => n.label)).toEqual(['Housekeeping', 'Progress and successes']);
+    expect(s.sessions[0]!.files).toEqual(['Handout.pdf']);
   });
 });

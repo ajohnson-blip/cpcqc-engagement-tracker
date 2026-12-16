@@ -17,7 +17,7 @@
  */
 import { hospitalsSeeYear } from '@/utils/program-year.js';
 import { v4 as uuid } from 'uuid';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import { db, schema } from '@/db/index.js';
 import { HttpError } from '@/middleware/errors.js';
 import type { AuthContext } from '@/middleware/auth.js';
@@ -27,9 +27,11 @@ import {
   payloadSchemaForType,
   type ManageTaskBody,
 } from './tasks.schemas.js';
-import { qiAdvisingContentSchema, qiYearSummary } from './qi-advising.js';
+import { carriedOverAims, qiAdvisingContentSchema, qiYearSummary } from './qi-advising.js';
 import { noteAuthorLabel, noteStamp, type NoteAuthor } from './task-comments.js';
 import { loadNoteAuthors, notifyAdvisorsOfComment } from './comment-notices.js';
+import { assertCanReadEnrollment } from './task-access.js';
+import { loadAttachmentSummaries, type AttachmentSummary } from './task-attachments.js';
 
 // -------- Reads --------
 
@@ -84,8 +86,11 @@ export async function listTasksForEnrollment(
     filtered = filtered.filter((r) => hospitalsSeeYear(r.programYear.year));
   }
 
-  const authors = await loadNoteAuthors(filtered.map((r) => r.task.staffNoteUpdatedBy));
-  return filtered.map((r) => shapeTaskRow(r, authors));
+  const [authors, files] = await Promise.all([
+    loadNoteAuthors(filtered.map((r) => r.task.staffNoteUpdatedBy)),
+    loadAttachmentSummaries(filtered.map((r) => r.task.id)),
+  ]);
+  return filtered.map((r) => shapeTaskRow(r, authors, files));
 }
 
 /**
@@ -103,6 +108,7 @@ function shapeTaskRow(
     programYear: typeof schema.programYears.$inferSelect;
   },
   noteAuthors: Map<string, NoteAuthor>,
+  files: Map<string, AttachmentSummary[]>,
 ) {
   return {
     id: r.task.id,
@@ -126,6 +132,7 @@ function shapeTaskRow(
     staffNote: r.task.staffNote,
     ...noteFields(r.task, noteAuthors),
     attachmentUrl: r.task.attachmentUrl,
+    attachments: files.get(r.task.id) ?? [],
     payload: r.task.payload,
     updatedAt: r.task.updatedAt,
   };
@@ -166,7 +173,11 @@ async function fetchShapedTaskRow(taskId: string) {
     .limit(1);
   const first = rows[0];
   if (!first) return null;
-  return shapeTaskRow(first, await loadNoteAuthors([first.task.staffNoteUpdatedBy]));
+  const [authors, files] = await Promise.all([
+    loadNoteAuthors([first.task.staffNoteUpdatedBy]),
+    loadAttachmentSummaries([first.task.id]),
+  ]);
+  return shapeTaskRow(first, authors, files);
 }
 
 export async function getTaskInstance(id: string, ctx: AuthContext) {
@@ -482,6 +493,53 @@ export async function updateAdvisingContent(taskId: string, body: unknown, ctx: 
 }
 
 /**
+ * The aims a team's first 1:1 in this enrollment starts from when it has an
+ * earlier enrollment in the same initiative: the open aims and PDSA tests from
+ * that enrollment's latest 1:1 (a team re-enrolling for 2027 picks up its 2026
+ * work). Null when there is no earlier enrollment, or no open aims in it.
+ * Turning the Tide is one two-year enrollment, so its aims already carry on.
+ */
+export async function getCarriedOverAims(enrollmentId: string, ctx: AuthContext) {
+  const enrollment = await db.query.enrollments.findFirst({
+    where: eq(schema.enrollments.id, enrollmentId),
+  });
+  if (!enrollment) throw new HttpError(404, 'Enrollment not found');
+  assertCanReadEnrollment(enrollment.hospitalId, ctx);
+  const cohort = await db.query.cohorts.findFirst({
+    where: eq(schema.cohorts.id, enrollment.cohortId),
+  });
+  if (!cohort) return null;
+
+  const earlier = await db
+    .select({ id: schema.enrollments.id })
+    .from(schema.enrollments)
+    .innerJoin(schema.cohorts, eq(schema.cohorts.id, schema.enrollments.cohortId))
+    .where(
+      and(
+        eq(schema.enrollments.hospitalId, enrollment.hospitalId),
+        eq(schema.cohorts.initiativeId, cohort.initiativeId),
+        lt(schema.cohorts.startDate, cohort.startDate),
+      ),
+    );
+  if (earlier.length === 0) return null;
+
+  const advising = await db
+    .select({ period: schema.taskInstances.period, payload: schema.taskInstances.payload })
+    .from(schema.taskInstances)
+    .innerJoin(schema.taskTemplates, eq(schema.taskTemplates.id, schema.taskInstances.taskTemplateId))
+    .where(
+      and(
+        inArray(
+          schema.taskInstances.enrollmentId,
+          earlier.map((e) => e.id),
+        ),
+        eq(schema.taskTemplates.taskType, 'qi_advising'),
+      ),
+    );
+  return carriedOverAims(advising);
+}
+
+/**
  * One enrollment's year of QI 1:1s for the end-of-year summary. Anyone who can
  * see the enrollment's tasks can download it.
  */
@@ -499,8 +557,9 @@ export async function getQiYearSummary(enrollmentId: string, year: number, ctx: 
   const initiative = cohort
     ? await db.query.initiatives.findFirst({ where: eq(schema.initiatives.id, cohort.initiativeId) })
     : undefined;
-  const advising = await db
+  const advisingRows = await db
     .select({
+      id: schema.taskInstances.id,
       period: schema.taskInstances.period,
       status: schema.taskInstances.status,
       outcome: schema.taskInstances.outcome,
@@ -514,6 +573,11 @@ export async function getQiYearSummary(enrollmentId: string, year: number, ctx: 
         eq(schema.taskTemplates.taskType, 'qi_advising'),
       ),
     );
+  const files = await loadAttachmentSummaries(advisingRows.map((r) => r.id));
+  const advising = advisingRows.map((r) => ({
+    ...r,
+    files: (files.get(r.id) ?? []).map((f) => f.fileName),
+  }));
 
   return {
     hospitalName: hospital?.name ?? 'Hospital',
@@ -530,12 +594,6 @@ function asRecord(payload: unknown): Record<string, unknown> {
   return payload && typeof payload === 'object' && !Array.isArray(payload)
     ? (payload as Record<string, unknown>)
     : {};
-}
-
-function assertCanReadEnrollment(hospitalId: string, ctx: AuthContext) {
-  if (ctx.role === 'cpcqc_staff' || ctx.role === 'cpcqc_admin') return;
-  if (ctx.hospitalIds.includes(hospitalId)) return;
-  throw new HttpError(403, 'Forbidden: not your hospital');
 }
 
 function assertCanWriteEnrollment(hospitalId: string, ctx: AuthContext) {

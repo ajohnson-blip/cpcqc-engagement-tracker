@@ -658,6 +658,7 @@ export interface QiAim {
 
 /** The part of a 1:1 that hospitals and advisors both edit. */
 export interface QiAdvisingContent {
+  housekeeping?: string;
   progress?: string;
   challenges?: string;
   priorities?: string;
@@ -690,8 +691,29 @@ export interface TaskRow {
   /** Who changed it: "Jane Doe", "Kari Ricard, CPCQC", "REDCap sync", … */
   staffNoteBy: string | null;
   attachmentUrl: string | null;
+  /** Files attached to the task (QI 1:1s): names and sizes, not the bytes. */
+  attachments?: TaskAttachment[];
   payload: Record<string, unknown> | null;
   updatedAt: string;
+}
+
+/** A file on a QI 1:1: a handout (PDF) or a data snapshot (PNG, JPG). */
+export interface TaskAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedBy: string | null;
+  /** "Jane Doe", or "Jane Doe, CPCQC" for staff. */
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
+/** When a 1:1's notes were last emailed to the team, and by whom. */
+export interface QiNotesSent {
+  at: string;
+  byName: string;
+  count: number;
 }
 
 // ---------- Staff dashboard ----------

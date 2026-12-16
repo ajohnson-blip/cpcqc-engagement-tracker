@@ -8,6 +8,9 @@ import type { QiAdvisingContent, QiAim, TaskRow, TaskStatus, TaskOutcome } from 
 import { advisingContentOf, cleanAdvisingContent } from '@/lib/qi-advising';
 import { QiAdvisingEditor } from './qi-advising-editor';
 import { QiSummaryDownload } from './qi-summary-download';
+import { TaskFiles } from './task-files';
+import { carriedAimsChanged } from '@/lib/use-carried-aims';
+import { SendNotesChoice, sendNotes, type SendNotesState } from './send-notes';
 import { NoteStamp } from './note-stamp';
 
 /**
@@ -134,6 +137,8 @@ interface ManageTaskModalProps {
   previousAims?: { aims: QiAim[]; period: string } | null;
   /** QI 1:1s: the date the previous session set for this one. */
   scheduledOn?: string | null;
+  /** A file was added or removed (saved at once): refresh the task without closing. */
+  onFilesChanged?: (updated: TaskRow) => void;
 }
 
 const payloadString = (task: TaskRow, key: string): string => {
@@ -147,6 +152,7 @@ export function ManageTaskModal({
   onUpdated,
   previousAims,
   scheduledOn,
+  onFilesChanged,
 }: ManageTaskModalProps) {
   const [outcomeChoice, setOutcomeChoice] = useState<OutcomeOption>(defaultOutcomeOption(task));
   const [submitting, setSubmitting] = useState(false);
@@ -195,6 +201,8 @@ export function ManageTaskModal({
   // values into staff_note, so staff_note is now the single source of
   // truth — no fallback needed.
   const [notes, setNotes] = useState(() => task.staffNote ?? '');
+  // QI 1:1: email the saved notes to the people picked, after saving.
+  const [sendState, setSendState] = useState<SendNotesState>({ send: false, recipientIds: [] });
 
   // Esc to close
   useEffect(() => {
@@ -296,6 +304,19 @@ export function ManageTaskModal({
         staffNote: trimmedNote === '' ? null : trimmedNote,
         payload: buildPayload(),
       });
+      if (task.template.taskType === 'qi_advising' && sendState.send && outcomeChoice !== 'did_not_attend') {
+        const sent = await sendNotes(task.id, sendState.recipientIds);
+        if ('error' in sent) {
+          // The notes are saved; keep the window open so the send can be retried.
+          onFilesChanged?.(res.task);
+          setError(`The notes are saved, but the email was not sent: ${sent.error}`);
+          return;
+        }
+        if (task.template.taskType === 'qi_advising') carriedAimsChanged();
+        onUpdated({ ...res.task, payload: { ...(res.task.payload ?? {}), notesSent: sent.notesSent } });
+        return;
+      }
+      if (task.template.taskType === 'qi_advising') carriedAimsChanged();
       onUpdated(res.task);
     } catch (err) {
       if (err instanceof ApiError) {
@@ -475,6 +496,8 @@ export function ManageTaskModal({
                 onChange={setAdvising}
                 carriedFrom={carriedAims?.period ?? null}
               />
+              <TaskFiles task={task} onChange={(attachments) => onFilesChanged?.({ ...task, attachments })} />
+              <SendNotesChoice taskId={task.id} value={sendState} onChange={setSendState} />
             </>
           )}
 
@@ -588,7 +611,7 @@ export function ManageTaskModal({
               disabled={submitting}
               className="rounded-full bg-cpcqc-purple px-5 py-2 font-rounded text-sm font-bold uppercase tracking-wide text-white hover:bg-cpcqc-purple/90 disabled:opacity-60"
             >
-              {submitting ? 'Saving…' : 'Save'}
+              {submitting ? 'Saving…' : sendState.send && task.template.taskType === 'qi_advising' && outcomeChoice !== 'did_not_attend' ? 'Save and email notes' : 'Save'}
             </button>
           </div>
         </form>

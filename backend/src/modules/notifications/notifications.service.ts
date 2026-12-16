@@ -28,6 +28,11 @@ export interface SendEmailInput {
    *  each, so the team files one form. */
   alsoTo?: string[];
   subject: string;
+  /** Copied, e.g. the QI advisor who sent a team its 1:1 notes. Addresses
+   *  already on the To line are left off (SendGrid refuses duplicates). */
+  cc?: string[];
+  /** Where replies go, e.g. the QI advisor rather than the tracker's address. */
+  replyTo?: { email: string; name?: string };
   /** Plain text: always sent, and what the notifications log keeps. */
   body: string;
   /** The same email as HTML, sent alongside the text, e.g. to name links. */
@@ -72,11 +77,13 @@ export async function sendEmail(
   const storedBody = redacted(input.body, input.redact);
 
   const to = [input.toEmail, ...(input.alsoTo ?? [])];
+  const onTo = new Set(to.map((e) => e.toLowerCase()));
+  const cc = [...new Set((input.cc ?? []).map((e) => e.trim()).filter((e) => e && !onTo.has(e.toLowerCase())))];
 
   await db.insert(schema.notifications).values({
     id,
     userId: input.userId ?? null,
-    toEmail: to.join(', '),
+    toEmail: cc.length ? `${to.join(', ')}; cc ${cc.join(', ')}` : to.join(', '),
     kind: input.kind,
     subject: input.subject,
     body: storedBody,
@@ -110,8 +117,11 @@ export async function sendEmail(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        personalizations: [{ to: to.map((email) => ({ email })) }],
+        personalizations: [
+          { to: to.map((email) => ({ email })), ...(cc.length ? { cc: cc.map((email) => ({ email })) } : {}) },
+        ],
         from: { email: input.fromEmail ?? env.EMAIL_FROM, name: 'CPCQC Engagement Tracker' },
+        ...(input.replyTo ? { reply_to: input.replyTo } : {}),
         subject: input.subject,
         // Text first, then HTML: SendGrid requires that order.
         content: [

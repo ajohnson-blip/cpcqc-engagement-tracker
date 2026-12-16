@@ -14,10 +14,13 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { useAuth } from '@/lib/auth-context';
 import {
+  NOTE_KEYS,
+  NOTE_LABEL,
   QI_PANEL_ANCHOR,
   currentAdvisingTask,
   latestAims,
   nextSessionOn,
+  previousAimsFor,
   scheduledDateFor,
   sessionsWithNotes,
   unrecordedBefore,
@@ -25,17 +28,13 @@ import {
   wasRecorded,
 } from '@/lib/qi-advising';
 import { fmtDate, fmtPeriod } from '@/lib/format';
-import type { TaskRow } from '@/lib/types';
+import type { QiNotesSent, TaskRow } from '@/lib/types';
+import { useCarriedAims } from '@/lib/use-carried-aims';
 import { AimsList } from './qi-advising-editor';
+import { LinkedText } from './linked-text';
+import { FileLink } from './task-files';
 import { ManageTaskModal } from './manage-task-modal';
 import { TaskCommentModal } from './task-comment-modal';
-
-const NOTE_LABELS: Array<[key: string, label: string]> = [
-  ['progress', 'Progress and successes'],
-  ['challenges', 'Challenges'],
-  ['priorities', 'Priority areas before the next 1:1'],
-  ['notes', 'Other notes'],
-];
 
 const H3 = 'font-rounded text-sm font-extrabold uppercase tracking-wide text-cpcqc-purple-dark/80';
 
@@ -52,6 +51,8 @@ export function QiAdvisingPanel({ tasks, enrollmentId, onTaskUpdated, embedded =
   const isStaff = user?.role === 'cpcqc_staff' || user?.role === 'cpcqc_admin';
   const [openTask, setOpenTask] = useState<TaskRow | null>(null);
   const ref = useRef<HTMLElement>(null);
+  // A re-enrolled team's first 1:1 starts from its earlier enrollment's aims.
+  const { carried, loading: carriedLoading } = useCarriedAims(enrollmentId);
 
   // The page loads its tasks before this renders, so the browser's own jump
   // to the #anchor has already been missed.
@@ -61,7 +62,7 @@ export function QiAdvisingPanel({ tasks, enrollmentId, onTaskUpdated, embedded =
 
   const current = currentAdvisingTask(tasks, enrollmentId);
   if (!current) return null;
-  const latest = latestAims(tasks, enrollmentId);
+  const latest = latestAims(tasks, enrollmentId) ?? carried;
   const nextOn = nextSessionOn(tasks, enrollmentId);
   // Staff are asked to record a 1:1 the panel has moved past.
   const unrecorded = isStaff ? unrecordedBefore(tasks, current) : [];
@@ -139,10 +140,10 @@ export function QiAdvisingPanel({ tasks, enrollmentId, onTaskUpdated, embedded =
           <h3 className={H3}>Latest notes</h3>
           {latestNotes || aheadNotes.length > 0 || earlierNotes.length > 0 ? (
             <>
-              {latestNotes && <SessionNotes task={latestNotes} />}
+              {latestNotes && <SessionNotes task={latestNotes} showSent={isStaff} />}
               {aheadNotes.map((t) => (
                 <div key={t.id} className="mt-4">
-                  <SessionNotes task={t} />
+                  <SessionNotes task={t} showSent={isStaff} />
                 </div>
               ))}
               {earlierNotes.length > 0 && (
@@ -152,7 +153,7 @@ export function QiAdvisingPanel({ tasks, enrollmentId, onTaskUpdated, embedded =
                   </summary>
                   <div className="mt-2 space-y-4 border-l-2 border-cpcqc-purple-dark/10 pl-3">
                     {earlierNotes.map((t) => (
-                      <SessionNotes key={t.id} task={t} />
+                      <SessionNotes key={t.id} task={t} showSent={isStaff} />
                     ))}
                   </div>
                 </details>
@@ -177,33 +178,38 @@ export function QiAdvisingPanel({ tasks, enrollmentId, onTaskUpdated, embedded =
       </div>
 
       {openTask &&
+        !carriedLoading &&
         (isStaff ? (
           <ManageTaskModal
             key={openTask.id}
             task={openTask}
-            previousAims={latestAims(tasks, enrollmentId, openTask.period)}
+            previousAims={previousAimsFor(tasks, enrollmentId, openTask.period, carried)}
             scheduledOn={scheduledDateFor(tasks, enrollmentId, openTask.period)}
             onClose={close}
             onUpdated={updated}
+            onFilesChanged={onTaskUpdated}
           />
         ) : (
           <TaskCommentModal
             key={openTask.id}
             task={openTask}
-            previousAims={latestAims(tasks, enrollmentId, openTask.period)}
+            previousAims={previousAimsFor(tasks, enrollmentId, openTask.period, carried)}
             scheduledOn={scheduledDateFor(tasks, enrollmentId, openTask.period)}
             onClose={close}
             onUpdated={updated}
+            onFilesChanged={onTaskUpdated}
           />
         ))}
     </section>
   );
 }
 
-/** One session's call notes, headed by which 1:1 they're from. */
-function SessionNotes({ task }: { task: TaskRow }) {
+/** One session's call notes and files, headed by which 1:1 they're from. */
+function SessionNotes({ task, showSent = false }: { task: TaskRow; showSent?: boolean }) {
   const p = task.payload ?? {};
   const sessionDate = typeof p['sessionDate'] === 'string' ? (p['sessionDate'] as string) : '';
+  const sent = (p['notesSent'] && typeof p['notesSent'] === 'object' ? p['notesSent'] : null) as QiNotesSent | null;
+  const files = task.attachments ?? [];
   return (
     <div className="mt-2">
       <p className="text-xs text-cpcqc-purple-dark/60">
@@ -215,17 +221,39 @@ function SessionNotes({ task }: { task: TaskRow }) {
             : 'added ahead of the call'}
       </p>
       <dl className="mt-1.5 space-y-2">
-        {NOTE_LABELS.map(([key, label]) => {
+        {NOTE_KEYS.map((key) => {
           const text = typeof p[key] === 'string' ? (p[key] as string).trim() : '';
           if (!text) return null;
           return (
             <div key={key}>
-              <dt className="text-xs font-bold text-cpcqc-purple-dark/70">{label}</dt>
-              <dd className="whitespace-pre-line text-sm text-cpcqc-purple-dark">{text}</dd>
+              <dt className="text-xs font-bold text-cpcqc-purple-dark/70">{NOTE_LABEL[key]}</dt>
+              <dd className="whitespace-pre-line text-sm text-cpcqc-purple-dark">
+                <LinkedText text={text} />
+              </dd>
             </div>
           );
         })}
+        {files.length > 0 && (
+          <div>
+            <dt className="text-xs font-bold text-cpcqc-purple-dark/70">Files</dt>
+            <dd>
+              <ul className="mt-0.5 space-y-1">
+                {files.map((f) => (
+                  <li key={f.id}>
+                    <FileLink taskId={task.id} file={f} />
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
       </dl>
+      {showSent && sent && (
+        <p className="mt-2 text-xs text-cpcqc-purple-dark/55">
+          Emailed to {sent.count} {sent.count === 1 ? 'person' : 'people'} on {fmtDate(sent.at)} by{' '}
+          {sent.byName}
+        </p>
+      )}
     </div>
   );
 }

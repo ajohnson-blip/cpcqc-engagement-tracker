@@ -26,6 +26,8 @@ import { QiSummaryDownload } from './qi-summary-download';
 import { NoteStamp } from './note-stamp';
 import { fmtDate, fmtPeriod, TASK_TYPE_LABEL } from '@/lib/format';
 import { advisingContentOf, cleanAdvisingContent } from '@/lib/qi-advising';
+import { TaskFiles } from './task-files';
+import { carriedAimsChanged } from '@/lib/use-carried-aims';
 
 interface TaskCommentModalProps {
   task: TaskRow;
@@ -35,6 +37,8 @@ interface TaskCommentModalProps {
   previousAims?: { aims: QiAim[]; period: string } | null;
   /** QI 1:1s: the date the previous session set for this one. */
   scheduledOn?: string | null;
+  /** A file was added or removed (saved at once): refresh the task without closing. */
+  onFilesChanged?: (updated: TaskRow) => void;
 }
 
 export function TaskCommentModal({
@@ -43,6 +47,7 @@ export function TaskCommentModal({
   onUpdated,
   previousAims,
   scheduledOn,
+  onFilesChanged,
 }: TaskCommentModalProps) {
   const [notes, setNotes] = useState(() => task.staffNote ?? '');
   const isAdvising = task.template.taskType === 'qi_advising';
@@ -79,6 +84,7 @@ export function TaskCommentModal({
       let updated: TaskRow | null = null;
       if (cleaned) {
         updated = (await api.patch<{ task: TaskRow }>(`/tasks/${task.id}/advising`, cleaned.content)).task;
+        carriedAimsChanged();
       }
       const trimmed = notes.trim();
       if (!isAdvising || trimmed !== (task.staffNote ?? '').trim()) {
@@ -181,6 +187,10 @@ export function TaskCommentModal({
               onChange={setAdvising}
               carriedFrom={carriedAims?.period ?? null}
             />
+          )}
+
+          {isAdvising && (
+            <TaskFiles task={task} onChange={(attachments) => onFilesChanged?.({ ...task, attachments })} />
           )}
 
           {task.template.knowledgeCenterUrl && (

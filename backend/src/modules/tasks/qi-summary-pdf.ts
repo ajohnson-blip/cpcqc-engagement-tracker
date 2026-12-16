@@ -7,6 +7,7 @@
  * for Nunito Sans.
  */
 import PDFDocument from 'pdfkit';
+import { splitLinks } from '../../utils/links.js';
 import type { QiAim, QiYearSession, QiYearSummary } from './qi-advising.js';
 
 const PURPLE = '#6B529B';
@@ -180,10 +181,8 @@ function drawAim(doc: PDFKit.PDFDocument, a: QiAim) {
       .fillColor(PURPLE_DARK)
       .text(`  (${stage})`);
     if (t.learning) {
-      doc
-        .fillColor(PURPLE_DARK)
-        .fontSize(9.5)
-        .text(`Learning: ${t.learning}`, left + 22, doc.y, { width: w - 22 });
+      doc.fontSize(9.5);
+      linkedText(doc, `Learning: ${t.learning}`, PURPLE_DARK, left + 22, w - 22);
     }
   }
   doc.x = left;
@@ -192,7 +191,7 @@ function drawAim(doc: PDFKit.PDFDocument, a: QiAim) {
 
 function drawNotes(doc: PDFKit.PDFDocument, s: QiYearSummary) {
   sectionTitle(doc, 'Call notes');
-  const withNotes = s.sessions.filter((x) => x.notes.length > 0);
+  const withNotes = s.sessions.filter((x) => x.notes.length > 0 || x.files.length > 0);
   if (withNotes.length === 0) {
     body(doc, 'No call notes recorded this year.');
     return;
@@ -211,7 +210,14 @@ function drawNotes(doc: PDFKit.PDFDocument, s: QiYearSummary) {
     for (const n of x.notes) {
       ensureSpace(doc, 32);
       doc.fillColor(PURPLE_DARK).font('Helvetica-Bold').fontSize(9).text(n.label, left, doc.y, { width: w });
-      doc.fillColor(TEXT).font('Helvetica').fontSize(10).text(n.text, { width: w });
+      doc.font('Helvetica').fontSize(10);
+      linkedText(doc, n.text, TEXT, left, w);
+      doc.moveDown(0.4);
+    }
+    if (x.files.length > 0) {
+      ensureSpace(doc, 32);
+      doc.fillColor(PURPLE_DARK).font('Helvetica-Bold').fontSize(9).text('Files in the tracker', left, doc.y, { width: w });
+      doc.fillColor(TEXT).font('Helvetica').fontSize(10).text(x.files.join(', '), { width: w });
       doc.moveDown(0.4);
     }
     doc.moveDown(0.5);
@@ -244,6 +250,25 @@ function drawFooters(doc: PDFKit.PDFDocument, data: QiSummaryPdfData, generatedO
 }
 
 // ---------- Drawing primitives ----------
+
+/**
+ * A paragraph whose web addresses are clickable links, at the current font.
+ * Each run sets its own link (or none): pdfkit carries a link on to the text
+ * that continues it.
+ */
+function linkedText(doc: PDFKit.PDFDocument, text: string, color: string, x: number, width: number) {
+  const runs = splitLinks(text);
+  doc.x = x;
+  runs.forEach((r, i) => {
+    const options = { width, continued: i < runs.length - 1, link: r.href ?? null, underline: !!r.href };
+    doc.fillColor(r.href ? PURPLE : color);
+    // Position only the first run; the rest continue it. (pdfkit reads an
+    // undefined x as the options, so the later runs must not pass one.)
+    if (i === 0) doc.text(r.text, x, doc.y, options);
+    else doc.text(r.text, options);
+  });
+  doc.x = x;
+}
 
 function contentWidth(doc: PDFKit.PDFDocument): number {
   return doc.page.width - doc.page.margins.left - doc.page.margins.right;

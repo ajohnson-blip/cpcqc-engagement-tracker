@@ -8,7 +8,8 @@ import { TaskCommentModal } from './task-comment-modal';
 import { NoteStamp } from './note-stamp';
 import { fmtDate, fmtPeriod, TASK_TYPE_LABEL } from '@/lib/format';
 import { useAuth } from '@/lib/auth-context';
-import { latestAims, scheduledDateFor } from '@/lib/qi-advising';
+import { previousAimsFor, scheduledDateFor } from '@/lib/qi-advising';
+import { useCarriedAims } from '@/lib/use-carried-aims';
 import type { TaskRow } from '@/lib/types';
 
 interface TaskTableProps {
@@ -37,11 +38,13 @@ export function TaskTable({
 }: TaskTableProps) {
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const openTask = openTaskId ? tasks.find((t) => t.id === openTaskId) ?? null : null;
-  // A QI 1:1 with no aims yet starts from the last session's.
-  const previousAims =
-    openTask?.template.taskType === 'qi_advising'
-      ? latestAims(allTasks, openTask.enrollmentId, openTask.period)
-      : null;
+  // A QI 1:1 with no aims yet starts from the last session's, or for a
+  // re-enrolled team's first 1:1, from its earlier enrollment's.
+  const openAdvising = openTask?.template.taskType === 'qi_advising' ? openTask : null;
+  const { carried, loading: carriedLoading } = useCarriedAims(openAdvising?.enrollmentId ?? null);
+  const previousAims = openAdvising
+    ? previousAimsFor(allTasks, openAdvising.enrollmentId, openAdvising.period, carried)
+    : null;
   const scheduledOn =
     openTask?.template.taskType === 'qi_advising'
       ? scheduledDateFor(allTasks, openTask.enrollmentId, openTask.period)
@@ -176,7 +179,7 @@ export function TaskTable({
           </tbody>
         </table>
       </div>
-      {openTask && (isStaff ? (
+      {openTask && !carriedLoading && (isStaff ? (
         <ManageTaskModal
           task={openTask}
           previousAims={previousAims}
@@ -186,6 +189,7 @@ export function TaskTable({
             setOpenTaskId(null);
             onTaskUpdated?.(t);
           }}
+          onFilesChanged={onTaskUpdated}
         />
       ) : (
         <TaskCommentModal
@@ -197,6 +201,7 @@ export function TaskTable({
             setOpenTaskId(null);
             onTaskUpdated?.(t);
           }}
+          onFilesChanged={onTaskUpdated}
         />
       ))}
     </>

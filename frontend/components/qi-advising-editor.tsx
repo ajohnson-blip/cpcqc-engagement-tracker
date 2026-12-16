@@ -2,7 +2,7 @@
 
 /**
  * A QI 1:1's call notes and its aims with their PDSA tests — the advisors'
- * QI Advising Sheet, cut to what they asked to keep: three short notes, the
+ * QI Advising Sheet, cut to what they asked to keep: housekeeping and three short notes, the
  * open aims, and for each test of change its stage and one line of learning.
  * A completed aim folds into a one-line list, where it can be reopened.
  *
@@ -23,6 +23,7 @@ import {
   STAGE_LABEL,
 } from '@/lib/qi-advising';
 import { fmtDate, fmtPeriod } from '@/lib/format';
+import { LinkedText, LinksIn } from './linked-text';
 
 // Width is left to each use: full for text boxes, natural for the inline selects.
 const FIELD =
@@ -30,7 +31,12 @@ const FIELD =
 const INPUT = `${FIELD} w-full`;
 const LABEL = 'mb-1 block text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/70';
 
-const NOTE_FIELDS: Array<{ key: 'progress' | 'challenges' | 'priorities'; label: string }> = [
+const NOTE_FIELDS: Array<{
+  key: 'housekeeping' | 'progress' | 'challenges' | 'priorities';
+  label: string;
+  hint?: string;
+}> = [
+  { key: 'housekeeping', label: 'Housekeeping', hint: 'Dates, reminders and logistics from the call' },
   { key: 'progress', label: 'Progress and successes' },
   { key: 'challenges', label: 'Challenges' },
   { key: 'priorities', label: 'Priority areas before the next 1:1' },
@@ -58,16 +64,20 @@ export function QiAdvisingEditor({ value, onChange, carriedFrom }: Props) {
       <section className="space-y-3">
         <h3 className="font-rounded text-base font-extrabold text-cpcqc-purple-dark">Call notes</h3>
         {NOTE_FIELDS.map((f) => (
-          <label key={f.key} className="block">
-            <span className={LABEL}>{f.label}</span>
-            <textarea
-              rows={2}
-              maxLength={2000}
-              value={value[f.key] ?? ''}
-              onChange={(e) => set({ [f.key]: e.target.value })}
-              className={INPUT}
-            />
-          </label>
+          <div key={f.key}>
+            <label className="block">
+              <span className={LABEL}>{f.label}</span>
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={value[f.key] ?? ''}
+                onChange={(e) => set({ [f.key]: e.target.value })}
+                placeholder={f.hint}
+                className={INPUT}
+              />
+            </label>
+            <LinksIn text={value[f.key]} />
+          </div>
         ))}
         {value.notes !== undefined && value.notes !== '' && (
           <label className="block">
@@ -79,6 +89,7 @@ export function QiAdvisingEditor({ value, onChange, carriedFrom }: Props) {
               onChange={(e) => set({ notes: e.target.value })}
               className={INPUT}
             />
+            <LinksIn text={value.notes} />
           </label>
         )}
       </section>
@@ -273,6 +284,7 @@ function ActiveAim({
               aria-label={`Aim ${number}, test ${k + 1}: learning`}
               className={`${INPUT} mt-2`}
             />
+            <LinksIn text={t.learning} />
           </div>
         ))}
         {aim.tests.length < MAX_TESTS_PER_AIM && (
@@ -314,7 +326,7 @@ export function AimsList({ aims }: { aims: QiAim[] }) {
         {active.map((a, i) => (
           <li key={i}>
             <p className="text-sm font-semibold text-cpcqc-purple-dark">
-              Aim {i + 1}: {a.statement}
+              Aim {i + 1}: <LinkedText text={a.statement} />
             </p>
             {a.tests.length > 0 && (
               <ul className="mt-1.5 space-y-1">
@@ -322,12 +334,14 @@ export function AimsList({ aims }: { aims: QiAim[] }) {
                   <li key={k} className="flex items-start gap-2 text-sm text-cpcqc-purple-dark/85">
                     <StagePill stage={t.stage} />
                     <span>
-                      {t.change}
+                      <LinkedText text={t.change} />
                       {t.decision && (
                         <span className="font-semibold"> · {DECISION_LABEL[t.decision]}</span>
                       )}
                       {t.learning && (
-                        <span className="block text-xs text-cpcqc-purple-dark/60">{t.learning}</span>
+                        <span className="block text-xs text-cpcqc-purple-dark/60">
+                          <LinkedText text={t.learning} />
+                        </span>
                       )}
                     </span>
                   </li>
@@ -347,7 +361,7 @@ export function AimsList({ aims }: { aims: QiAim[] }) {
               <li key={i} className="flex items-start gap-2 text-sm text-cpcqc-purple-dark/85">
                 <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-cpcqc-teal-dark" aria-hidden />
                 <span>
-                  {a.statement}
+                  <LinkedText text={a.statement} />
                   <span className="block text-xs text-cpcqc-purple-dark/60">
                     Completed {fmtDate(a.completedOn)}
                   </span>

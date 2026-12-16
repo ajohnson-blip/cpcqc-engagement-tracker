@@ -102,3 +102,7 @@ cd frontend && npx tsc --noEmit && npx next build
   enrollments and the deploy backfill both skip templates outside their years.
   SPARK data is quarterly through 2026 and monthly from 2027.
 - Turning the Tide is one two-year cohort (2026–2027), judged a year at a time.
+- A re-enrolled team's first QI 1:1 starts from the open aims of its latest
+  1:1 in its earlier enrollment in the same initiative (`getCarriedOverAims`).
+- Files on QI 1:1s (PDF, PNG, JPG, 10 MB) live in the `task_attachments` table;
+  a file's type is checked from its bytes, never its name.

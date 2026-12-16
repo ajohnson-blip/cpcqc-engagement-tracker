@@ -27,6 +27,7 @@ import { computeCohortBenchmark, type CohortBenchmark } from '@/modules/complian
 import { getTeamsForInitiativeIds } from '@/modules/staff/staff-team.service.js';
 import { dedupeWithdrawnDuplicates, selectOverviewRollup } from '@/modules/staff/staff.rollup.js';
 import { latestNotesSession, nextSessionOn } from '@/modules/tasks/qi-advising.js';
+import { loadAttachmentSummaries } from '@/modules/tasks/task-attachments.js';
 import { noteFields } from '@/modules/tasks/tasks.service.js';
 import { loadNoteAuthors } from '@/modules/tasks/comment-notices.js';
 
@@ -438,7 +439,10 @@ router.get('/tasks', requireAuth, async (req, res) => {
   // hospitalsSeeYear); staff check a new year before then.
   const visibleRows = rows.filter((r) => hospitalsSeeYear(r.programYear.year));
 
-  const noteAuthors = await loadNoteAuthors(visibleRows.map((r) => r.task.staffNoteUpdatedBy));
+  const [noteAuthors, files] = await Promise.all([
+    loadNoteAuthors(visibleRows.map((r) => r.task.staffNoteUpdatedBy)),
+    loadAttachmentSummaries(visibleRows.map((r) => r.task.id)),
+  ]);
   let tasks = visibleRows.map((r) => ({
     id: r.task.id,
     enrollmentId: r.task.enrollmentId,
@@ -460,6 +464,7 @@ router.get('/tasks', requireAuth, async (req, res) => {
     staffNote: r.task.staffNote,
     ...noteFields(r.task, noteAuthors),
     attachmentUrl: r.task.attachmentUrl,
+    attachments: files.get(r.task.id) ?? [],
     payload: r.task.payload,
     updatedAt: r.task.updatedAt,
   }));

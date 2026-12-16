@@ -40,6 +40,7 @@ export function aimsOf(payload: TaskRow['payload']): QiAim[] {
 
 export function advisingContentOf(payload: TaskRow['payload']): QiAdvisingContent {
   return {
+    housekeeping: str(payload?.['housekeeping']),
     progress: str(payload?.['progress']),
     challenges: str(payload?.['challenges']),
     priorities: str(payload?.['priorities']),
@@ -69,6 +70,20 @@ export function latestAims(
   return null;
 }
 
+/**
+ * The aims a 1:1 starts from when it has none of its own: the last session's
+ * in this enrollment, else, for a team's first 1:1 after re-enrolling, the
+ * open aims carried over from its earlier enrollment in the initiative.
+ */
+export function previousAimsFor(
+  tasks: TaskRow[],
+  enrollmentId: string,
+  period: string,
+  carried: { aims: QiAim[]; period: string } | null,
+): { aims: QiAim[]; period: string } | null {
+  return latestAims(tasks, enrollmentId, period) ?? carried;
+}
+
 /** The date the session before `period` set for this one, if any. */
 export function scheduledDateFor(
   tasks: TaskRow[],
@@ -84,7 +99,16 @@ export function scheduledDateFor(
   return null;
 }
 
-const NOTE_KEYS = ['progress', 'challenges', 'priorities', 'notes'] as const;
+/** In the order they are shown: housekeeping first, as on the call. */
+export const NOTE_KEYS = ['housekeeping', 'progress', 'challenges', 'priorities', 'notes'] as const;
+
+export const NOTE_LABEL: Record<(typeof NOTE_KEYS)[number], string> = {
+  housekeeping: 'Housekeeping',
+  progress: 'Progress and successes',
+  challenges: 'Challenges',
+  priorities: 'Priority areas before the next 1:1',
+  notes: 'Other notes',
+};
 
 export function hasCallNotes(payload: TaskRow['payload']): boolean {
   return NOTE_KEYS.some((k) => (str(payload?.[k]) ?? '').trim() !== '');
@@ -103,9 +127,11 @@ export function wasHeld(t: TaskRow): boolean {
   return t.outcome !== 'missed' && wasRecorded(t);
 }
 
-/** The 1:1s with call notes, newest first. */
+/** The 1:1s with call notes or files, newest first. */
 export function sessionsWithNotes(tasks: TaskRow[], enrollmentId: string): TaskRow[] {
-  return advisingTasks(tasks, enrollmentId).reverse().filter((t) => hasCallNotes(t.payload));
+  return advisingTasks(tasks, enrollmentId)
+    .reverse()
+    .filter((t) => hasCallNotes(t.payload) || (t.attachments?.length ?? 0) > 0);
 }
 
 /** Today as YYYY-MM-DD, in the browser's time zone. */
@@ -185,6 +211,7 @@ export function cleanAdvisingContent(
   }
   return {
     content: {
+      housekeeping: c.housekeeping?.trim() ?? '',
       progress: c.progress?.trim() ?? '',
       challenges: c.challenges?.trim() ?? '',
       priorities: c.priorities?.trim() ?? '',

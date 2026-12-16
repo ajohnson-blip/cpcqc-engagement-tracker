@@ -46,6 +46,8 @@ export const qiAimSchema = z.object({
 
 /** The part both hospitals and advisors edit. */
 export const qiAdvisingContentSchema = z.object({
+  /** Reminders and logistics reviewed on the call, for the team to look back on. */
+  housekeeping: text(2000).optional(),
   progress: text(2000).optional(),
   challenges: text(2000).optional(),
   priorities: text(2000).optional(),
@@ -78,6 +80,8 @@ interface AdvisingTask {
   payload: unknown;
   status?: string;
   outcome?: string | null;
+  /** Names of the files attached to the 1:1, for the end-of-year summary. */
+  files?: string[];
 }
 
 function field(payload: unknown, key: string): unknown {
@@ -104,6 +108,19 @@ export function latestAims(
 }
 
 /**
+ * Where a team's first 1:1 in a new enrollment starts: the open aims, with
+ * their PDSA tests, from the latest 1:1 of its earlier enrollment in the same
+ * initiative (a team re-enrolling for 2027 picks up its 2026 work). Aims
+ * completed earlier stay in that year's record.
+ */
+export function carriedOverAims(tasks: AdvisingTask[]): { aims: QiAim[]; period: string } | null {
+  const latest = latestAims(tasks);
+  if (!latest) return null;
+  const open = latest.aims.filter((a) => !a.completedOn);
+  return open.length > 0 ? { aims: open, period: latest.period } : null;
+}
+
+/**
  * The next 1:1 date set at the most recent session that set one, while it is
  * still ahead. A date that has passed is not shown: either the 1:1 happened
  * and is waiting to be recorded, or it moved.
@@ -116,7 +133,8 @@ export function nextSessionOn(tasks: AdvisingTask[], today: string): string | nu
   return null;
 }
 
-const NOTE_FIELDS = ['progress', 'challenges', 'priorities', 'notes'] as const;
+/** In the order they are shown: housekeeping first, as on the call. */
+const NOTE_FIELDS = ['housekeeping', 'progress', 'challenges', 'priorities', 'notes'] as const;
 
 function sessionDateOf(t: AdvisingTask): string | null {
   const date = field(t.payload, 'sessionDate');
@@ -132,7 +150,7 @@ export function wasHeld(t: AdvisingTask): boolean {
   return t.status === 'complete' || sessionDateOf(t) !== null;
 }
 
-function notesOf(t: AdvisingTask): Array<{ key: (typeof NOTE_FIELDS)[number]; text: string }> {
+export function notesOf(t: Pick<AdvisingTask, 'payload'>): Array<{ key: (typeof NOTE_FIELDS)[number]; text: string }> {
   return NOTE_FIELDS.flatMap((key) => {
     const v = field(t.payload, key);
     return typeof v === 'string' && v.trim() !== '' ? [{ key, text: v.trim() }] : [];
@@ -155,6 +173,7 @@ export function latestNotesSession(
 // -------- End-of-year summary --------
 
 export const NOTE_LABELS: Record<(typeof NOTE_FIELDS)[number], string> = {
+  housekeeping: 'Housekeeping',
   progress: 'Progress and successes',
   challenges: 'Challenges',
   priorities: 'Priority areas before the next 1:1',
@@ -168,6 +187,7 @@ export interface QiYearSession {
   advisorName: string | null;
   attendees: string[];
   notes: Array<{ label: string; text: string }>;
+  files: string[];
 }
 
 export interface QiYearSummary {
@@ -195,6 +215,7 @@ export function qiYearSummary(tasks: AdvisingTask[], year: number): QiYearSummar
         ? attendees.filter((a): a is string => typeof a === 'string')
         : [],
       notes: notesOf(t).map((n) => ({ label: NOTE_LABELS[n.key], text: n.text })),
+      files: t.files ?? [],
     };
   });
   const plan = latestAims(inYear);
