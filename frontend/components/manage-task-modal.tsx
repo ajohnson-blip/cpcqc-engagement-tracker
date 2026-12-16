@@ -464,7 +464,10 @@ export function ManageTaskModal({
             outcomeChoice !== 'did_not_attend' &&
             outcomeChoice !== 'reset_not_started' && (
               <div className="rounded-lg bg-cpcqc-cream-dark/40 p-3 text-sm text-cpcqc-purple-dark/80">
-                <p>At least one hospital representative must be present.</p>
+                <p>
+                  Counts as attended when at least one hospital representative is present for at
+                  least 50 minutes, as tracked by Zoom records.
+                </p>
               </div>
             )}
 
@@ -540,7 +543,9 @@ export function ManageTaskModal({
               <p>
                 QI data for this period is entered directly in REDCap. Once submitted, record
                 whether it was on time using the dropdown below; late submissions are tracked
-                but do not count toward your data submission requirement.
+                but do not count toward your data submission requirement. Timely and complete
+                means submitted by 11:59 PM Mountain Time on the due date, with all required
+                fields, as identified in REDCap, completed.
               </p>
             </div>
           )}

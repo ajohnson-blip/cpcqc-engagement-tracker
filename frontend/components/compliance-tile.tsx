@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import clsx from 'clsx';
 import type { RequirementResult, RequirementStatus } from '@/lib/types';
 
@@ -20,9 +21,11 @@ interface ComplianceTileProps {
   result: RequirementResult;
   /** Boolean-style requirements (like Annual Enrollment) hide the X/Y count. */
   boolean?: boolean;
+  /** Where this requirement's definition lives (hospital portal). */
+  whatCountsHref?: string;
 }
 
-export function ComplianceTile({ label, result, boolean }: ComplianceTileProps) {
+export function ComplianceTile({ label, result, boolean, whatCountsHref }: ComplianceTileProps) {
   const pct = Math.min(100, Math.round((result.current / Math.max(result.required, 1)) * 100));
   return (
     <div className="flex flex-col rounded-xl bg-white p-4 shadow-sm ring-1 ring-cpcqc-purple-dark/5">
@@ -60,6 +63,14 @@ export function ComplianceTile({ label, result, boolean }: ComplianceTileProps) 
       )}
       {result.reason && (
         <p className="mt-2 text-xs text-cpcqc-purple-dark/70">{result.reason}</p>
+      )}
+      {whatCountsHref && (
+        <Link
+          href={whatCountsHref}
+          className="mt-2 text-xs font-semibold text-cpcqc-purple underline-offset-2 hover:underline"
+        >
+          What counts?
+        </Link>
       )}
     </div>
   );

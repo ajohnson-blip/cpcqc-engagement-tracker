@@ -55,9 +55,17 @@ export function EnrollmentCard({ enrollment }: { enrollment: MyEnrollment }) {
         {compliance ? (
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <ComplianceTile label="Enrollment" result={compliance.result.enrollment} boolean />
-            <ComplianceTile label="Meetings" result={compliance.result.meetings} />
+            <ComplianceTile
+              label="Meetings"
+              result={compliance.result.meetings}
+              whatCountsHref="/portal/requirements#meetings"
+            />
             <ComplianceTile label="QI Advising" result={compliance.result.advising} />
-            <ComplianceTile label="Data Submissions" result={compliance.result.dataSubmissions} />
+            <ComplianceTile
+              label="Data Submissions"
+              result={compliance.result.dataSubmissions}
+              whatCountsHref="/portal/requirements#data-submission"
+            />
             {compliance.result.assessments && (
               <ComplianceTile
                 label="Readiness Assessments"

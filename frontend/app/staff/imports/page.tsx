@@ -177,6 +177,12 @@ export default function StaffImportsPage() {
           to upload the same file more than once: rows that already exist are updated to
           match it, and nothing is ever deleted, so a corrected re-upload fixes a typo.
         </p>
+        <p className="mt-3 max-w-2xl rounded-lg bg-cpcqc-cream-dark/50 px-3 py-2 text-sm text-cpcqc-purple-dark/85">
+          <strong>Marking attendance:</strong> mark a hospital &ldquo;attended&rdquo; when at least
+          one of its representatives was present for at least 50 minutes, as tracked by Zoom
+          records. One representative for each initiative the hospital is enrolled in is preferred,
+          but one is enough to count.
+        </p>
       </header>
 
       <section className="rounded-2xl bg-white p-6 shadow-card ring-1 ring-cpcqc-purple-dark/5">

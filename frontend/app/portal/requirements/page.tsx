@@ -4,33 +4,59 @@ export const metadata = {
   title: 'Required Annual Engagement Metrics — CPCQC',
 };
 
-const METRICS = [
+const METRICS: {
+  id: string;
+  icon: typeof ClipboardCheck;
+  title: string;
+  body: string;
+  /** How CPCQC judges whether one meeting or one month counts. */
+  counts?: { heading: string; lines: string[] };
+}[] = [
   {
+    id: 'enrollment',
     icon: ClipboardCheck,
     title: 'Enrollment',
     body: 'Hospitals must sign a Data Use Agreement (DUA) with CPCQC and enroll in an active QI initiative annually.',
   },
   {
+    id: 'coaching',
     icon: Users,
     title: 'Coaching',
     body: 'Attend at least one virtual or in-person QI coaching session per quarter (4 sessions annually).',
   },
   {
+    id: 'surveys',
     icon: FileText,
     title: 'Survey completion',
     body: 'Submit at least two practice-related surveys (known as Hospital Readiness Assessments) per year for the chosen QI initiative.',
   },
   {
+    id: 'meetings',
     icon: CalendarCheck,
     title: 'Meeting participation',
     body: 'Ensure at least one team representative attends at least 9 CPCQC-led meetings annually (including monthly initiative meetings or an in-person forum).',
+    counts: {
+      heading: 'What counts as attending a monthly meeting',
+      lines: [
+        'At least one hospital representative attends and is present for at least 50 minutes, as tracked by Zoom records.',
+        'Preferred: one hospital representative attends for each initiative your hospital is enrolled in.',
+      ],
+    },
   },
   {
+    id: 'data-submission',
     icon: Database,
     title: 'Data submission',
     body: 'Submit initiative-specific data, disaggregated by race, ethnicity, and payer, for at least 75% of reporting periods (monthly or quarterly, depending on the initiative).',
+    counts: {
+      heading: 'What counts as timely and complete',
+      lines: [
+        'Submitted by 11:59 PM Mountain Time on the monthly due date.',
+        'All required fields, as identified in REDCap, are completed.',
+      ],
+    },
   },
-] as const;
+];
 
 export default function RequirementsPage() {
   return (
@@ -44,13 +70,13 @@ export default function RequirementsPage() {
       {/* Statutory context */}
       <section className="mb-6 rounded-2xl bg-white p-6 shadow-card ring-1 ring-cpcqc-purple-dark/5">
         <p className="text-cpcqc-purple-dark/80">
-          <span className="font-semibold text-cpcqc-purple-dark">
-            C.R.S. § 25-52-106.5(4)(b)
-          </span>{' '}
-          states that Colorado birthing hospitals should participate annually in at least one
-          maternal or infant health quality improvement initiative with CPCQC by December 15,
-          2025. CPCQC&rsquo;s initiatives run as annual cohorts which begin in January each year,
-          with the exception of Turning the Tide, which is a 2-year cohort.
+          <span className="font-semibold text-cpcqc-purple-dark">Senate Bill 24-175</span>,
+          codified at{' '}
+          <span className="font-semibold text-cpcqc-purple-dark">C.R.S. § 25-52-106.5(6)(a)(II)</span>,
+          requires all Colorado hospitals with labor and delivery services to participate annually
+          in at least one CPCQC-led quality improvement initiative. CPCQC&rsquo;s initiatives run
+          as annual cohorts which begin in January each year, with the exception of Turning the
+          Tide, which is a 2-year cohort.
         </p>
         <p className="mt-3 text-cpcqc-purple-dark/80">
           CPCQC measures hospital engagement in quality improvement using five metrics modeled
@@ -66,7 +92,8 @@ export default function RequirementsPage() {
           return (
             <div
               key={m.title}
-              className="flex gap-4 rounded-2xl bg-white p-5 shadow-card ring-1 ring-cpcqc-purple-dark/5"
+              id={m.id}
+              className="flex scroll-mt-24 gap-4 rounded-2xl bg-white p-5 shadow-card ring-1 ring-cpcqc-purple-dark/5"
             >
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-cpcqc-purple/10 font-rounded text-lg font-extrabold text-cpcqc-purple">
                 {i + 1}
@@ -79,6 +106,18 @@ export default function RequirementsPage() {
                   </h2>
                 </div>
                 <p className="mt-1 text-sm text-cpcqc-purple-dark/80">{m.body}</p>
+                {m.counts && (
+                  <div className="mt-3 rounded-lg bg-cpcqc-cream p-3 ring-1 ring-cpcqc-purple-dark/10">
+                    <h3 className="text-xs font-bold uppercase tracking-wide text-cpcqc-purple-dark/80">
+                      {m.counts.heading}
+                    </h3>
+                    <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-cpcqc-purple-dark/85">
+                      {m.counts.lines.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </div>
           );
